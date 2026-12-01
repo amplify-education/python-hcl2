@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The `lark` requirement now uses the compatible-release form (`lark~=1.1`), widening the floor from
   1.1.5 to 1.1 while keeping the `<2.0` ceiling.
 
+### Fixed
+
+- `hq` now accepts the jq-style spellings `.[select(...)]`, `.[*]`, and `.[N]` after a path
+  segment. A trailing `.` immediately before a bracket was treated as a segment separator, so
+  `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
+  `module[select(...)]` and the literal `.[]` alias already worked.
+  ([#290](https://github.com/amplify-education/python-hcl2/issues/290))
+
 ## \[8.2.0\] - 2026-11-09
 
 ### Changed
