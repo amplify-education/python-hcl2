@@ -17,6 +17,18 @@ locals {
     -4.4,
     5.5e2,
   ]
+  float_for_tuple     = [
+    for x in var.items :
+    1.5
+  ]
+  float_for_object    = {
+    for k, v in var.items :
+    k => -2.5
+  }
+  float_for_sci       = [
+    for x in var.items :
+    1e3
+  ]
   float_object        = {
     pi         = 3.14159,
     euler      = 2.71828,

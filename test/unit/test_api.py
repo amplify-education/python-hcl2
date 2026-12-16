@@ -75,6 +75,19 @@ class TestLoads(TestCase):
         self.assertNotIn("__is_block__", body)
 
 
+class TestNumericForExpressions(TestCase):
+    def test_numeric_values_with_scientific_notation_expanded(self):
+        options = SerializationOptions(preserve_scientific_notation=False)
+        for source, expected in (
+            ("[for x in var.y : 1e3]", "${[for x in var.y : 1000.0]}"),
+            ("{for x in var.y : x => 1e3}", "${{for x in var.y : x => 1000.0}}"),
+        ):
+            with self.subTest(source=source):
+                result = loads(f"a = {source}\n", serialization_options=options)
+                self.assertEqual(result, {"a": expected})
+                self.assertEqual(loads(dumps(result), serialization_options=options), result)
+
+
 class TestLoad(TestCase):
     def test_from_file(self):
         f = StringIO(SIMPLE_HCL)

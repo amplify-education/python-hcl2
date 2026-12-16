@@ -4,7 +4,7 @@ python-hcl2 parses [HCL2](https://github.com/hashicorp/hcl/blob/hcl2/hclsyntax/s
 
 ## Installation
 
-python-hcl2 requires Python 3.8 or higher.
+python-hcl2 requires Python 3.10 or higher.
 
 ```sh
 pip install python-hcl2
