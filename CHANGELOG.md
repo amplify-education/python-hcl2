@@ -9,15 +9,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
-- Python 3.14 is now tested and declared as supported. No source changes were needed; the full
-  suite passes on 3.14 as-is.
-- `BlockView.start_line` and `BlockView.end_line`, so a block's span can be read from the query API without serializing it. `with_meta` puts the numbers in the output dict, which meant reaching them through the label nesting, or through the rule's private `_meta`. Both are `None` for a tree built by the deserializer, which carries no positions. `hq` picks them up through its property accessors: `hq 'resource[*] | .start_line' main.tf`. Thanks, @livingstaccato ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
-
-### Fixed
-
-- `with_meta` emits `__start_line__` and `__end_line__` again. The option, the `hcl2tojson --with-meta` flag and the migration guide's promise that the v7 keys are "still available" all survived the v8 rewrite; the code that produced the keys did not, leaving the option read nowhere in the package. Blocks carry the same spans 7.3.1 produced for the same input; attributes carry none, as in v7. Thanks, @livingstaccato ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
-  - The deserializer reads `__start_line__` and `__end_line__` as metadata only where `with_meta` writes them: together, as integers, on a block's body. An attribute of either name anywhere else still survives `dumps(loads(...))`, as it did before. A block that declares both with integer values cannot be told apart from the metadata and loses them; [#331](https://github.com/amplify-education/python-hcl2/issues/331) tracks moving the keys out of band.
 - Python 3.15 is now tested and declared as supported.
+- `BlockView.start_line` and `BlockView.end_line` expose a block's line span in the query API and
+  `hq` (`hq 'resource[*] | .start_line' main.tf`); both are `None` for a deserialized tree. Thanks,
+  @livingstaccato ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
 
 ### Changed
 
@@ -30,6 +25,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
   `TypeError` during parsing. ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
+- `with_meta` (and `hcl2tojson --with-meta`) emits `__start_line__` and `__end_line__` on blocks
+  again, as in v7; since v8 the option had no effect. The deserializer treats the two keys as
+  metadata only on a block body that carries both as integers. Thanks, @livingstaccato
+  ([#291](https://github.com/amplify-education/python-hcl2/issues/291))
 - Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
   longer inserts a space after the opening bracket of a single-line `for` expression
   (`[ for x in y : x]`).
