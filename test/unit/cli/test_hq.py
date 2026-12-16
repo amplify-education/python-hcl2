@@ -237,9 +237,10 @@ class TestHqMainCli(TestCase):
                 os.unlink(f.name)
 
     def test_diff_identical_files(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 1\n")
             f1.flush()
@@ -258,9 +259,10 @@ class TestHqMainCli(TestCase):
                 os.unlink(f2.name)
 
     def test_diff_changed_files(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 2\n")
             f1.flush()
@@ -278,9 +280,10 @@ class TestHqMainCli(TestCase):
                 os.unlink(f2.name)
 
     def test_diff_json_output(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\ny = 2\n")
             f2.write("x = 1\nz = 3\n")
             f1.flush()
@@ -397,9 +400,10 @@ class TestExitCodes(TestCase):
 
     def test_multi_file_success_masks_parse_error(self):
         """If any file produces results, exit 0 even if others fail."""
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as good, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as bad:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as good,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as bad,
+        ):
             good.write("x = 1\n")
             bad.write("{invalid\n")
             good.flush()
@@ -433,9 +437,10 @@ class TestExitCodes(TestCase):
 
 class TestMultipleFileArgs(TestCase):
     def test_two_files(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 2\n")
             f1.flush()
@@ -598,9 +603,10 @@ class TestNdjson(TestCase):
                 self.assertEqual(cm.exception.code, 2)  # argparse error
 
     def test_multi_file_ndjson_has_provenance(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 2\n")
             f1.flush()
@@ -627,9 +633,10 @@ class TestNdjson(TestCase):
 
 class TestProvenance(TestCase):
     def test_multi_file_json_has_file_key(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 2\n")
             f1.flush()
@@ -653,9 +660,10 @@ class TestProvenance(TestCase):
 
     def test_multi_file_json_produces_valid_merged_array(self):
         """--json with multiple files must produce a single valid JSON array."""
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("y = 2\n")
             f1.flush()
