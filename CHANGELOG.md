@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- The query views' `blocks()`, `attributes()` and `attribute()` are annotated with the concrete
+  `BlockView` / `AttributeView` they return, and `BlockView.body` with `BodyView`; runtime behaviour
+  is unchanged. Under a type checker, `views: List[NodeView] = doc.blocks()` no longer type-checks
+  (`List` is invariant); drop or narrow the annotation, or use `Sequence[NodeView]`. Thanks,
+  @livingstaccato ([#328](https://github.com/amplify-education/python-hcl2/issues/328))
 - Dropped support for Python 3.8 and 3.9, which reached end of life in October 2024 and October 2025.
   The minimum supported version is now 3.10; installs on 3.8 and 3.9 keep resolving to 8.2.x.
 - The `lark` requirement now uses the compatible-release form (`lark~=1.1`), widening the floor from
