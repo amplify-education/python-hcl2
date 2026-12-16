@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
+  `TypeError` during parsing. ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
+- Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
+  longer inserts a space after the opening bracket of a single-line `for` expression
+  (`[ for x in y : x]`).
 - `hq` now accepts the jq-style spellings `.[select(...)]`, `.[*]`, and `.[N]` after a path
   segment. A trailing `.` immediately before a bracket was treated as a segment separator, so
   `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
