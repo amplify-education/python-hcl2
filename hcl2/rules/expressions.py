@@ -159,9 +159,8 @@ class ConditionalRule(ExpressionRule):
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to ternary expression string."""
         # Nothing wraps an operand, so whatever wrapped this operation says
-        # nothing about them; leaving the flag set stopped
-        # `force_operation_parentheses` reaching inside `(...)`. The wrap check
-        # below reads the outer `context`, which describes this result.
+        # nothing about them. The wrap check below reads the outer `context`,
+        # which describes this result.
         inner = context.replace(inside_dollar_string=True, inside_parentheses=False)
         result = (
             f"{self.condition.serialize(options, inner)} "
