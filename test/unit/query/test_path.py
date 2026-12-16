@@ -211,3 +211,31 @@ class TestParsePath(TestCase):
         segments = parse_path("resource.[].tags")
         expected = parse_path("resource[*].tags")
         self.assertEqual(segments, expected)
+
+    def test_jq_dot_before_select(self):
+        """module.[select(...)] is equivalent to module[select(...)]"""
+        segments = parse_path('module.[select(.source == "a")]')
+        expected = parse_path('module[select(.source == "a")]')
+        self.assertEqual(segments, expected)
+        self.assertEqual(segments[0].name, "module")
+        self.assertIsNotNone(segments[0].predicate)
+
+    def test_jq_dot_before_select_with_continuation(self):
+        """a.b.[select(...)].c keeps the select on b"""
+        segments = parse_path("a.b.[select(.x)].c")
+        expected = parse_path("a.b[select(.x)].c")
+        self.assertEqual(segments, expected)
+        self.assertEqual([seg.name for seg in segments], ["a", "b", "c"])
+
+    def test_jq_dot_before_star_and_index(self):
+        """resource.[*] and resource.[0] are equivalent to resource[*] and resource[0]"""
+        self.assertEqual(parse_path("resource.[*]"), parse_path("resource[*]"))
+        self.assertEqual(parse_path("resource.[0]"), parse_path("resource[0]"))
+
+    def test_jq_dot_before_select_with_pipe_contains(self):
+        """The issue #290 query form parses the same as the bracket-only spelling."""
+        dotted = 'module.[select(.source | contains("docker_application"))]'
+        bracket = 'module[select(.source | contains("docker_application"))]'
+        self.assertEqual(parse_path(dotted), parse_path(bracket))
+        self.assertEqual(parse_path(dotted)[0].name, "module")
+        self.assertIsNotNone(parse_path(dotted)[0].predicate)
