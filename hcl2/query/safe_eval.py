@@ -59,13 +59,6 @@ _ALLOWED_NODES = {
     ast.Load,
 }
 
-# Python 3.8 wraps subscript slices in ast.Index / ast.ExtSlice;
-# these were removed in 3.9+.
-if hasattr(ast, "Index"):
-    _ALLOWED_NODES.add(ast.Index)
-if hasattr(ast, "ExtSlice"):
-    _ALLOWED_NODES.add(ast.ExtSlice)
-
 _SAFE_CALLABLE_NAMES = frozenset(
     {
         "len",
