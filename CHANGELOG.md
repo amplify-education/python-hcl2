@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 
 - Python 3.15 is now tested and declared as supported.
+- `BlockView.start_line` and `BlockView.end_line` expose a block's line span in the query API and
+  `hq` (`hq 'resource[*] | .start_line' main.tf`); both are `None` for a deserialized tree. Thanks,
+  @livingstaccato ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
 
 ### Changed
 
@@ -22,6 +25,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
   `TypeError` during parsing. ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
+- `with_meta` (and `hcl2tojson --with-meta`) emits `__start_line__` and `__end_line__` on blocks
+  again, as in v7; since v8 the option had no effect. The deserializer treats the two keys as
+  metadata only on a block body that carries both as integers. Thanks, @livingstaccato
+  ([#291](https://github.com/amplify-education/python-hcl2/issues/291))
 - Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
   longer inserts a space after the opening bracket of a single-line `for` expression
   (`[ for x in y : x]`).
