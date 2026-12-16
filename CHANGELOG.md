@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
   `module[select(...)]` and the literal `.[]` alias already worked.
   ([#290](https://github.com/amplify-education/python-hcl2/issues/290))
+- A heredoc closing marker followed by trailing whitespace (`EOF  `) now closes the heredoc, as it
+  does in Terraform. Previously the heredoc ran on and the parse failed at an unrelated line. A body
+  line holding only the delimiter plus whitespace therefore now ends the heredoc. Thanks,
+  @livingstaccato ([#343](https://github.com/amplify-education/python-hcl2/issues/343))
 
 ## \[8.2.0\] - 2026-11-09
 
