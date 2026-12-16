@@ -49,8 +49,11 @@ class TestLoads(TestCase):
     def test_with_meta_option(self):
         result = loads(BLOCK_HCL, serialization_options=SerializationOptions(with_meta=True))
         self.assertIn("resource", result)
-        # Verify the option is accepted and produces a dict with expected content
-        self.assertIsInstance(result, dict)
+        # Assert on the metadata itself, not just that the option is accepted:
+        # this test passed throughout #291, when the option emitted nothing.
+        body = result["resource"][0]['"aws_instance"']['"example"']
+        self.assertEqual(body["__start_line__"], 1)
+        self.assertEqual(body["__end_line__"], 3)
 
     def test_block_parsing(self):
         result = loads(BLOCK_HCL)
@@ -73,6 +76,19 @@ class TestLoads(TestCase):
         self.assertEqual(body["ami"], "abc-123")
         # No __is_block__ marker
         self.assertNotIn("__is_block__", body)
+
+
+class TestNumericForExpressions(TestCase):
+    def test_numeric_values_with_scientific_notation_expanded(self):
+        options = SerializationOptions(preserve_scientific_notation=False)
+        for source, expected in (
+            ("[for x in var.y : 1e3]", "${[for x in var.y : 1000.0]}"),
+            ("{for x in var.y : x => 1e3}", "${{for x in var.y : x => 1000.0}}"),
+        ):
+            with self.subTest(source=source):
+                result = loads(f"a = {source}\n", serialization_options=options)
+                self.assertEqual(result, {"a": expected})
+                self.assertEqual(loads(dumps(result), serialization_options=options), result)
 
 
 class TestLoad(TestCase):
@@ -359,6 +375,10 @@ class TestEmptyHeredocs(TestCase):
         self.assertEqual(loads("a = {\n  k = <<EOF\nEOF\n}\n"), {"a": {"k": '"<<EOF\nEOF"'}})
 
     def test_empty_heredoc_as_a_function_argument(self):
+        # Quoting the heredoc's own text is not valid HCL -- Terraform rejects
+        # a quoted string split over lines -- but emitting it as a heredoc
+        # needs the writer to give it its own line first, which is #338. This
+        # pins what the default does today so that fix is a deliberate step.
         self.assertEqual(loads("a = trimspace(<<EOF\nEOF\n)\n"), {"a": '${trimspace("<<EOF\nEOF")}'})
 
 

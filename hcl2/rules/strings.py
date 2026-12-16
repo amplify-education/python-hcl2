@@ -81,8 +81,8 @@ class InterpolationRule(LarkRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to ${expression} string."""
-        with context.modify(inside_dollar_string=True):
-            return to_dollar_string(self.expression.serialize(options, context))
+        inner = context.replace(inside_dollar_string=True)
+        return to_dollar_string(self.expression.serialize(options, inner))
 
 
 class StringPartRule(LarkRule):
@@ -184,10 +184,12 @@ class HeredocTemplateRule(LarkRule):
             if not match:
                 raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
             heredoc = _strip_closing_marker_indent(match.group(2))
-            if options.strip_string_quotes:
+            if options.strip_string_quotes and not context.inside_dollar_string:
                 # The caller asked for the value, so hand back the body as-is:
                 # real newlines, no escaping. The escaping below exists only to
                 # build the quoted-string *source* form returned otherwise.
+                # Inside an expression the heredoc is part of that source
+                # (`upper(<<E ...)` must stay `upper("x")`), as in `StringRule`.
                 return heredoc
             # A carriage return is escaped alongside the newline: raw, it would
             # break the quoted string it is being written into. OpenTofu rejects
@@ -225,8 +227,9 @@ class HeredocTrimTemplateRule(HeredocTemplateRule):
             if not match:
                 raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
             lines = self._dedent(_strip_closing_marker_indent(match.group(2)))
-            if options.strip_string_quotes:
+            if options.strip_string_quotes and not context.inside_dollar_string:
                 # The caller asked for the value: real newlines, no escaping.
+                # Inside an expression it is source, as in `HeredocTemplateRule`.
                 return "\n".join(lines)
             escaped = [line.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "\\r") for line in lines]
             return '"' + "\\n".join(escaped) + '"'
@@ -282,23 +285,13 @@ class TemplateStringRule(LarkRule):
         """Return the raw token value including escaped quotes."""
         return str(self._children[0].value)
 
-    @property
-    def inner_value(self) -> str:
-        """Return the string content without the escaped quote delimiters."""
-        raw = self.raw_value
-        # Strip leading \" and trailing \"
-        if raw.startswith('\\"') and raw.endswith('\\"'):
-            return raw[2:-2]
-        return raw
-
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize preserving escaped-quote delimiters for round-trip fidelity.
 
         Inside template directive expressions, strings are delimited by \\"
         rather than plain ". We preserve these as \\" in serialized form so
-        the deserializer can reconstruct them correctly.
+        the deserializer can reconstruct them correctly. The rule only appears
+        inside a directive, which is expression source, so the delimiters stay
+        even with `strip_string_quotes`.
         """
-        raw = self.raw_value
-        if options.strip_string_quotes:
-            return self.inner_value
-        return raw
+        return self.raw_value
