@@ -100,11 +100,13 @@ class ExprTermRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize, handling parenthesized expression wrapping."""
-        # Not `or context.inside_parentheses`: the flag answers "did my
-        # immediate parent already wrap me", which `_wrap_into_parentheses`
-        # reads to avoid doubling them, and `or` made it mean "some ancestor
-        # is parenthesised".
-        inner = context.replace(inside_parentheses=self.parentheses)
+        # The flag answers "did my immediate parent already wrap me" (not "is some
+        # ancestor parenthesised"), and what a parenthesised term wraps is
+        # expression source, so `(true)` does not come back as Python's `True`.
+        inner = context.replace(
+            inside_parentheses=self.parentheses,
+            inside_dollar_string=self.parentheses or context.inside_dollar_string,
+        )
         result = self.expression.serialize(options, inner)
 
         if self.parentheses:

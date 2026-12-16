@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
   longer inserts a space after the opening bracket of a single-line `for` expression
   (`[ for x in y : x]`).
+- With `strip_string_quotes`, a heredoc used inside an expression (`upper(<<E ... E)`) and a string
+  literal inside a template directive (`%{ if x == "y" }`) keep their quotes, instead of turning
+  into references to undeclared variables. Thanks, @livingstaccato
+  ([#340](https://github.com/amplify-education/python-hcl2/issues/340),
+  [#341](https://github.com/amplify-education/python-hcl2/issues/341))
+- A parenthesised expression serializes what it wraps as HCL rather than as a Python value:
+  `(true)` came back as `${(True)}` and `(null)` as `${(None)}`. Thanks, @livingstaccato
+  ([#350](https://github.com/amplify-education/python-hcl2/pull/350))
 - `hq` now accepts the jq-style spellings `.[select(...)]`, `.[*]`, and `.[N]` after a path
   segment. A trailing `.` immediately before a bracket was treated as a segment separator, so
   `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
