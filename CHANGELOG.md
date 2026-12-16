@@ -25,6 +25,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
   longer inserts a space after the opening bracket of a single-line `for` expression
   (`[ for x in y : x]`).
+- With `strip_string_quotes`, a heredoc used inside an expression (`upper(<<E ... E)`) and a string
+  literal inside a template directive (`%{ if x == "y" }`) keep their quotes, instead of turning
+  into references to undeclared variables. Thanks, @livingstaccato
+  ([#340](https://github.com/amplify-education/python-hcl2/issues/340),
+  [#341](https://github.com/amplify-education/python-hcl2/issues/341))
+- A parenthesised expression serializes what it wraps as HCL rather than as a Python value:
+  `(true)` came back as `${(True)}` and `(null)` as `${(None)}`. Thanks, @livingstaccato
+  ([#350](https://github.com/amplify-education/python-hcl2/pull/350))
 - `hq` now accepts the jq-style spellings `.[select(...)]`, `.[*]`, and `.[N]` after a path
   segment. A trailing `.` immediately before a bracket was treated as a segment separator, so
   `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
@@ -70,12 +78,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   caller-supplied context safe to share across threads.
   ([#327](https://github.com/amplify-education/python-hcl2/issues/327),
   [#344](https://github.com/amplify-education/python-hcl2/issues/344))
-
-### Fixed
-
-- `strip_string_quotes` now writes a heredoc inside an expression as a string instead of splicing its body in bare. `StringRule` checks `inside_dollar_string` to keep its quotes for exactly this reason; the heredoc rules did not, so `upper(<<E\nx\nE\n)` came back as `${upper(x)}` — a reference to a variable nobody declared — and a multi-line body put raw newlines into source that would not parse. Both `<<` and `<<-` are fixed, in every expression context. Thanks, @livingstaccato ([#350](https://github.com/amplify-education/python-hcl2/pull/350))
-- `strip_string_quotes` now keeps the delimiters of a string literal inside a template directive. `TemplateStringRule` only ever appears inside `%{ ... }`, where the text is expression source and the quotes belong to a literal written in it, so dropping them turned `%{ if x == "y" }` into `%{ if x == y }`: a comparison against a variable rather than against a string. Thanks, @livingstaccato ([#350](https://github.com/amplify-education/python-hcl2/pull/350))
-- A parenthesised expression writes what it wraps as HCL rather than as a Python value, on the default options as well: `(true)` used to come back as `${(True)}` and `(null)` as `${(None)}`, which `dumps` wrote back as references to variables nobody declared (OpenTofu rejects both with "Invalid reference"); a tuple or object inside the parentheses came back as a Python repr that `dumps` could not parse; and with `strip_string_quotes`, `("s")` lost its quotes and became `${(s)}`. They now come back as `${(true)}`, `${(null)}`, `${([1, "a"])}` and `${("s")}`, and each round trip evaluates to the value the source does. Thanks, @livingstaccato ([#350](https://github.com/amplify-education/python-hcl2/pull/350))
 
 ## \[8.1.4\] - 2026-09-08
 
