@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- The query views' `blocks()`, `attributes()` and `attribute()` are annotated with the concrete
+  `BlockView` / `AttributeView` they return, and `BlockView.body` with `BodyView`; runtime behaviour
+  is unchanged. Under a type checker, `views: List[NodeView] = doc.blocks()` no longer type-checks
+  (`List` is invariant); drop or narrow the annotation, or use `Sequence[NodeView]`. Thanks,
+  @livingstaccato ([#328](https://github.com/amplify-education/python-hcl2/issues/328))
 - Dropped support for Python 3.8 and 3.9, which reached end of life in October 2024 and October 2025.
   The minimum supported version is now 3.10; installs on 3.8 and 3.9 keep resolving to 8.2.x.
 - The `lark` requirement now uses the compatible-release form (`lark~=1.1`), widening the floor from
@@ -57,8 +62,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
-- `blocks()` and `attributes()` on the query views are annotated as returning `List[BlockView]` and `List[AttributeView]` rather than `List[NodeView]`, and `BlockView.body` as `BodyView`. Each only ever returns the concrete class; the wider annotation put `block_type`, `labels`, `name_labels` and `AttributeView.name` behind an `isinstance` narrowing or a cast for callers under a strict type checker. The view classes are now imported at module level rather than inside each method, so `typing.get_type_hints` can resolve the annotations the way any consumer reads them. Thanks, @livingstaccato ([#332](https://github.com/amplify-education/python-hcl2/pull/332))
-  - Runtime behaviour and the values returned are unchanged, but this is a static break for one shape of caller: `list` is invariant, so `views: List[NodeView] = document.blocks()` no longer type-checks even though `BlockView` is a `NodeView`. Narrow the annotation, drop it, or use `Sequence[NodeView]`.
 - **Breaking for direct `cli.*` imports.** The CLI modules moved from a top-level `cli` package
   to `hcl2.cli`, so installing python-hcl2 no longer claims the generic top-level `cli` name.
   Since 8.0 the distribution installed `cli/` into `site-packages`, where it collided with
