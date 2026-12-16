@@ -17,7 +17,7 @@ def _meta_line(node: BlockRule, attribute: str) -> Optional[int]:
     A tree built by the deserializer rather than the parser carries an empty
     ``Meta``, whose line attributes do not exist at all.
     """
-    meta = node._meta  # pylint: disable=protected-access
+    meta = node.meta
     if meta.empty:
         return None
     line: int = getattr(meta, attribute)

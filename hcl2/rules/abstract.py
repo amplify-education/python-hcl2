@@ -99,6 +99,11 @@ class LarkRule(LarkElement, ABC):
         return self._children
 
     @property
+    def meta(self) -> Meta:
+        """Return the source position; empty for a tree built without parsing."""
+        return self._meta
+
+    @property
     def parent(self):
         """Return the parent element."""
         return self._parent

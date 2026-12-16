@@ -174,14 +174,8 @@ class HeredocTemplateRule(LarkRule):
                 # The caller asked for the value, so hand back the body as-is:
                 # real newlines, no escaping. The escaping below exists only to
                 # build the quoted-string *source* form returned otherwise.
-                #
-                # Not inside an expression, though. There the heredoc is an
-                # argument, and its text is part of that expression's source:
-                # `upper(<<E\nx\nE\n)` has to come back as `upper("x")` and not
-                # as `upper(x)`, which asks for a variable nobody declared. A
-                # multi-line body made it worse, splicing raw newlines into
-                # source that then did not parse. `StringRule` checks the same
-                # flag one class away, for the same reason.
+                # Inside an expression the heredoc is part of that source
+                # (`upper(<<E ...)` must stay `upper("x")`), as in `StringRule`.
                 return heredoc
             heredoc = heredoc.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
             return f'"{heredoc}"'
@@ -243,9 +237,7 @@ class HeredocTrimTemplateRule(HeredocTemplateRule):
         if options.strip_string_quotes and not context.inside_dollar_string:
             # Value, not source: join with real newlines regardless of
             # preserve_heredocs, and skip the escaping done for the quoted form.
-            # Inside an expression the text is that expression's source, so the
-            # quoted form below is what belongs there -- see the note in
-            # `HeredocTemplateRule.serialize`.
+            # Inside an expression it is source, as in `HeredocTemplateRule`.
             return "\n".join(lines)
 
         sep = "\\n" if not options.preserve_heredocs else "\n"
@@ -268,29 +260,13 @@ class TemplateStringRule(LarkRule):
         """Return the raw token value including escaped quotes."""
         return str(self._children[0].value)
 
-    @property
-    def inner_value(self) -> str:
-        """Return the string content without the escaped quote delimiters."""
-        raw = self.raw_value
-        # Strip leading \" and trailing \"
-        if raw.startswith('\\"') and raw.endswith('\\"'):
-            return raw[2:-2]
-        return raw
-
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize preserving escaped-quote delimiters for round-trip fidelity.
 
         Inside template directive expressions, strings are delimited by \\"
         rather than plain ". We preserve these as \\" in serialized form so
-        the deserializer can reconstruct them correctly.
-
-        `strip_string_quotes` asks for a value, and this rule only ever appears
-        inside a directive -- where the text is expression source and the
-        delimiters belong to a string literal written in it. Dropping them
-        there turned `%{ if x == "y" }` into `%{ if x == y }`: a comparison
-        against a variable rather than against a string.
+        the deserializer can reconstruct them correctly. The rule only appears
+        inside a directive, which is expression source, so the delimiters stay
+        even with `strip_string_quotes`.
         """
-        raw = self.raw_value
-        if options.strip_string_quotes and not context.inside_dollar_string:
-            return self.inner_value
-        return raw
+        return self.raw_value
