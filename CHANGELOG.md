@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- `force_operation_parentheses` now also adds parentheses inside an expression that is already
+  parenthesised: `(b + c * d)` came back unchanged instead of as `(b + (c * d))`. Thanks,
+  @livingstaccato ([#342](https://github.com/amplify-education/python-hcl2/issues/342))
 - A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
   `TypeError` during parsing. ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
 - Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
@@ -70,10 +73,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   caller-supplied context safe to share across threads.
   ([#327](https://github.com/amplify-education/python-hcl2/issues/327),
   [#344](https://github.com/amplify-education/python-hcl2/issues/344))
-
-### Fixed
-
-- `force_operation_parentheses` now adds parentheses inside an expression that is already parenthesised. The operation rules handed `inside_parentheses` — which means "my container already wrapped me", and stops the option doubling parentheses — down to their operands, which nothing wraps, so a single pair anywhere above an operation silenced the option for everything below it: `(b + c * d)` came back unchanged. It now reaches through parentheses, function calls, indexes and for-expressions alike. The option-less path is unaffected. Thanks, @livingstaccato ([#348](https://github.com/amplify-education/python-hcl2/pull/348))
 
 ## \[8.1.4\] - 2026-09-08
 
