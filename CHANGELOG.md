@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   The minimum supported version is now 3.10; installs on 3.8 and 3.9 keep resolving to 8.2.x.
 - The `lark` requirement now uses the compatible-release form (`lark~=1.1`), widening the floor from
   1.1.5 to 1.1 while keeping the `<2.0` ceiling.
+- `__start_line__` and `__end_line__` are now reserved key names, like `__is_block__`: when a block
+  body carries both as integers, `dumps` reads them as `with_meta` metadata and drops them, so a
+  block attribute with either name no longer survives `dumps(loads(...))` in that case.
+  ([#291](https://github.com/amplify-education/python-hcl2/issues/291))
+- Removed the unused `TemplateStringRule.inner_value` property.
+  ([#370](https://github.com/amplify-education/python-hcl2/pull/370))
 
 ### Fixed
 
