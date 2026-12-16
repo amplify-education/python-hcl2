@@ -7,29 +7,42 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## \[Unreleased\]
 
+- Nothing yet.
+
+## \[8.3.0\] - 2026-12-16
+
 ### Added
 
 - Python 3.15 is now tested and declared as supported.
+  ([#368](https://github.com/amplify-education/python-hcl2/pull/368))
 - `BlockView.start_line` and `BlockView.end_line` expose a block's line span in the query API and
   `hq` (`hq 'resource[*] | .start_line' main.tf`); both are `None` for a deserialized tree. Thanks,
   @livingstaccato ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
 
 ### Changed
 
-- The query views' `blocks()`, `attributes()` and `attribute()` are annotated with the concrete
-  `BlockView` / `AttributeView` they return, and `BlockView.body` with `BodyView`; runtime behaviour
-  is unchanged. Under a type checker, `views: List[NodeView] = doc.blocks()` no longer type-checks
-  (`List` is invariant); drop or narrow the annotation, or use `Sequence[NodeView]`. Thanks,
-  @livingstaccato ([#328](https://github.com/amplify-education/python-hcl2/issues/328))
 - Dropped support for Python 3.8 and 3.9, which reached end of life in October 2024 and October 2025.
   The minimum supported version is now 3.10; installs on 3.8 and 3.9 keep resolving to 8.2.x.
+  ([#367](https://github.com/amplify-education/python-hcl2/pull/367))
 - Flattened heredocs (`preserve_heredocs=False`) now return the value Terraform evaluates: the body
   keeps the newline that ends its last line (`<<EOT\nline\nEOT` gives `"line\n"`, not `"line"`),
   `<<-` dedents bodies indented with tabs or other whitespace, and a carriage return is written as
   `\r`. The default (`preserve_heredocs=True`) output is unchanged. Thanks, @livingstaccato
-  ([#326](https://github.com/amplify-education/python-hcl2/issues/326))
+  ([#335](https://github.com/amplify-education/python-hcl2/pull/335))
+- `__start_line__` and `__end_line__` are now reserved key names, like `__is_block__`: when a block
+  body carries both as integers, `dumps` reads them as `with_meta` metadata and drops them, so a
+  block attribute with either name no longer survives `dumps(loads(...))` in that case.
+  ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
+- The query views' `blocks()`, `attributes()` and `attribute()` are annotated with the concrete
+  `BlockView` / `AttributeView` they return, and `BlockView.body` with `BodyView`; runtime behaviour
+  is unchanged. Under a type checker, `views: List[NodeView] = doc.blocks()` no longer type-checks
+  (`List` is invariant); drop or narrow the annotation, or use `Sequence[NodeView]`. Thanks,
+  @livingstaccato ([#332](https://github.com/amplify-education/python-hcl2/pull/332))
+- Removed the unused `TemplateStringRule.inner_value` property.
+  ([#370](https://github.com/amplify-education/python-hcl2/pull/370))
 - The `lark` requirement now uses the compatible-release form (`lark~=1.1`), widening the floor from
   1.1.5 to 1.1 while keeping the `<2.0` ceiling.
+  ([#363](https://github.com/amplify-education/python-hcl2/pull/363))
 
 ### Fixed
 
@@ -37,14 +50,15 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   parenthesised: `(b + c * d)` came back unchanged instead of as `(b + (c * d))`. Thanks,
   @livingstaccato ([#342](https://github.com/amplify-education/python-hcl2/issues/342))
 - A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
-  `TypeError` during parsing. ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
+  `TypeError` during parsing. Thanks, @mayankdhingra02
+  ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
 - `with_meta` (and `hcl2tojson --with-meta`) emits `__start_line__` and `__end_line__` on blocks
   again, as in v7; since v8 the option had no effect. The deserializer treats the two keys as
   metadata only on a block body that carries both as integers. Thanks, @livingstaccato
   ([#291](https://github.com/amplify-education/python-hcl2/issues/291))
 - Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
   longer inserts a space after the opening bracket of a single-line `for` expression
-  (`[ for x in y : x]`).
+  (`[ for x in y : x]`). ([#369](https://github.com/amplify-education/python-hcl2/pull/369))
 - With `strip_string_quotes`, a heredoc used inside an expression (`upper(<<E ... E)`) and a string
   literal inside a template directive (`%{ if x == "y" }`) keep their quotes, instead of turning
   into references to undeclared variables. Thanks, @livingstaccato
@@ -56,7 +70,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `hq` now accepts the jq-style spellings `.[select(...)]`, `.[*]`, and `.[N]` after a path
   segment. A trailing `.` immediately before a bracket was treated as a segment separator, so
   `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
-  `module[select(...)]` and the literal `.[]` alias already worked.
+  `module[select(...)]` and the literal `.[]` alias already worked. Thanks, @tonycoder-hub
   ([#290](https://github.com/amplify-education/python-hcl2/issues/290))
 - A heredoc closing marker followed by trailing whitespace (`EOF  `) now closes the heredoc, as it
   does in Terraform. Previously the heredoc ran on and the parse failed at an unrelated line. A body
