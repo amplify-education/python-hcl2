@@ -24,7 +24,7 @@ Learn more at <https://www.amplify.com>
 
 ### Prerequisites
 
-python-hcl2 requires Python 3.8 or higher to run.
+python-hcl2 requires Python 3.10 or higher to run.
 
 ### Installing
 

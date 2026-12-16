@@ -17,6 +17,29 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - `with_meta` emits `__start_line__` and `__end_line__` again. The option, the `hcl2tojson --with-meta` flag and the migration guide's promise that the v7 keys are "still available" all survived the v8 rewrite; the code that produced the keys did not, leaving the option read nowhere in the package. Blocks carry the same spans 7.3.1 produced for the same input; attributes carry none, as in v7. Thanks, @livingstaccato ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
   - The deserializer reads `__start_line__` and `__end_line__` as metadata only where `with_meta` writes them: together, as integers, on a block's body. An attribute of either name anywhere else still survives `dumps(loads(...))`, as it did before. A block that declares both with integer values cannot be told apart from the metadata and loses them; [#331](https://github.com/amplify-education/python-hcl2/issues/331) tracks moving the keys out of band.
+- Python 3.15 is now tested and declared as supported.
+
+### Changed
+
+- Dropped support for Python 3.8 and 3.9, which reached end of life in October 2024 and October 2025.
+  The minimum supported version is now 3.10; installs on 3.8 and 3.9 keep resolving to 8.2.x.
+- The `lark` requirement now uses the compatible-release form (`lark~=1.1`), widening the floor from
+  1.1.5 to 1.1 while keeping the `<2.0` ceiling.
+
+### Fixed
+
+- A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
+  `TypeError` during parsing. ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
+- Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
+  longer inserts a space after the opening bracket of a single-line `for` expression
+  (`[ for x in y : x]`).
+- `hq` now accepts the jq-style spellings `.[select(...)]`, `.[*]`, and `.[N]` after a path
+  segment. A trailing `.` immediately before a bracket was treated as a segment separator, so
+  `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
+  `module[select(...)]` and the literal `.[]` alias already worked.
+  ([#290](https://github.com/amplify-education/python-hcl2/issues/290))
+
+## \[8.2.0\] - 2026-11-09
 
 ### Changed
 
@@ -28,7 +51,33 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `python -m hcl2` are unaffected; only code importing `cli.hcl_to_json`, `cli.json_to_hcl`,
   `cli.hq`, or `cli.helpers` needs to add the `hcl2.` prefix. No compatibility shim ships,
   because a shim would still occupy the colliding name.
+  ([#359](https://github.com/amplify-education/python-hcl2/pull/359))
 - The redundant `cli/py.typed` marker is gone; `hcl2/py.typed` already covers `hcl2.cli`.
+  ([#359](https://github.com/amplify-education/python-hcl2/pull/359))
+- **Breaking for direct `hcl2.utils.SerializationContext` users.** The context is now a frozen
+  dataclass and `SerializationContext.modify()` is removed. Use `context.replace(...)` to derive
+  a child context; subclasses must also be declared `@dataclass(frozen=True)`.
+  ([#344](https://github.com/amplify-education/python-hcl2/issues/344))
+- `StartRule`, `BodyRule`, `BlockRule` and `AttributeRule` now pass a caller-supplied
+  `SerializationContext` down to their children instead of discarding it, so a non-default
+  context (e.g. `inside_dollar_string=True`) passed to `StartRule.serialize()` now changes the
+  output.
+
+### Added
+
+- Python 3.14 is now tested and declared as supported. No source changes were needed; the full
+  suite passes on 3.14 as-is.
+  ([#360](https://github.com/amplify-education/python-hcl2/pull/360))
+
+### Fixed
+
+- Concurrent `load`/`loads` calls no longer corrupt each other's results. All rules shared one
+  default `SerializationContext` that was mutated in place during serialization, so a tuple or
+  object parsed in one thread could come back as its inline HCL source (`'[1, 2, 3]'`) instead
+  of a list or dict, with no error raised. The context is now immutable, which also makes a
+  caller-supplied context safe to share across threads.
+  ([#327](https://github.com/amplify-education/python-hcl2/issues/327),
+  [#344](https://github.com/amplify-education/python-hcl2/issues/344))
 
 ## \[8.1.4\] - 2026-09-08
 
