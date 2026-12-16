@@ -147,6 +147,12 @@ class HCLReconstructor:
                     return True
                 return False
 
+            if token_type == tokens.FOR.lark_name() and self._last_token_name in (
+                tokens.LSQB.lark_name(),
+                tokens.LBRACE.lark_name(),
+            ):
+                return False
+
             if token_type in [
                 tokens.FOR.lark_name(),
                 tokens.IN.lark_name(),
