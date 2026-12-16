@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- `force_operation_parentheses` now also adds parentheses inside an expression that is already
+  parenthesised: `(b + c * d)` came back unchanged instead of as `(b + (c * d))`. Thanks,
+  @livingstaccato ([#342](https://github.com/amplify-education/python-hcl2/issues/342))
 - A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
   `TypeError` during parsing. ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
 - `with_meta` (and `hcl2tojson --with-meta`) emits `__start_line__` and `__end_line__` on blocks
