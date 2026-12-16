@@ -28,16 +28,16 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   keeps the newline that ends its last line (`<<EOT\nline\nEOT` gives `"line\n"`, not `"line"`),
   `<<-` dedents bodies indented with tabs or other whitespace, and a carriage return is written as
   `\r`. The default (`preserve_heredocs=True`) output is unchanged. Thanks, @livingstaccato
-  ([#326](https://github.com/amplify-education/python-hcl2/issues/326))
+  ([#335](https://github.com/amplify-education/python-hcl2/pull/335))
 - `__start_line__` and `__end_line__` are now reserved key names, like `__is_block__`: when a block
   body carries both as integers, `dumps` reads them as `with_meta` metadata and drops them, so a
   block attribute with either name no longer survives `dumps(loads(...))` in that case.
-  ([#291](https://github.com/amplify-education/python-hcl2/issues/291))
+  ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
 - The query views' `blocks()`, `attributes()` and `attribute()` are annotated with the concrete
   `BlockView` / `AttributeView` they return, and `BlockView.body` with `BodyView`; runtime behaviour
   is unchanged. Under a type checker, `views: List[NodeView] = doc.blocks()` no longer type-checks
   (`List` is invariant); drop or narrow the annotation, or use `Sequence[NodeView]`. Thanks,
-  @livingstaccato ([#328](https://github.com/amplify-education/python-hcl2/issues/328))
+  @livingstaccato ([#332](https://github.com/amplify-education/python-hcl2/pull/332))
 - Removed the unused `TemplateStringRule.inner_value` property.
   ([#370](https://github.com/amplify-education/python-hcl2/pull/370))
 - The `lark` requirement now uses the compatible-release form (`lark~=1.1`), widening the floor from
