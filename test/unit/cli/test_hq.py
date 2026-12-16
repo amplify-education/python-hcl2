@@ -84,6 +84,14 @@ class TestDispatchQuery(TestCase):
         results = _dispatch_query("variable[*] | select(.default)", False, doc)
         self.assertEqual(len(results), 1)
 
+    def test_jq_dot_before_select(self):
+        doc = self._make_doc(
+            'module "app" {\n  source = "./docker_application"\n}\n'
+            'module "db" {\n  source = "./postgres"\n}\n'
+        )
+        results = _dispatch_query('module.[select(.source | contains("docker_application"))]', False, doc)
+        self.assertEqual([r.name_labels for r in results], [["app"]])
+
     def test_pipe_with_length(self):
         doc = self._make_doc("x = [1, 2, 3]\n")
         results = _dispatch_query("x | length", False, doc)
