@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## \[Unreleased\]
 
+### Added
+
+- Python 3.15 is now tested and declared as supported.
+
 ### Changed
 
 - Dropped support for Python 3.8 and 3.9, which reached end of life in October 2024 and October 2025.
