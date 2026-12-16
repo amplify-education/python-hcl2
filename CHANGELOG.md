@@ -50,7 +50,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   parenthesised: `(b + c * d)` came back unchanged instead of as `(b + (c * d))`. Thanks,
   @livingstaccato ([#342](https://github.com/amplify-education/python-hcl2/issues/342))
 - A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
-  `TypeError` during parsing. ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
+  `TypeError` during parsing. Thanks, @mayankdhingra02
+  ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
 - `with_meta` (and `hcl2tojson --with-meta`) emits `__start_line__` and `__end_line__` on blocks
   again, as in v7; since v8 the option had no effect. The deserializer treats the two keys as
   metadata only on a block body that carries both as integers. Thanks, @livingstaccato
@@ -69,7 +70,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `hq` now accepts the jq-style spellings `.[select(...)]`, `.[*]`, and `.[N]` after a path
   segment. A trailing `.` immediately before a bracket was treated as a segment separator, so
   `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
-  `module[select(...)]` and the literal `.[]` alias already worked.
+  `module[select(...)]` and the literal `.[]` alias already worked. Thanks, @tonycoder-hub
   ([#290](https://github.com/amplify-education/python-hcl2/issues/290))
 - A heredoc closing marker followed by trailing whitespace (`EOF  `) now closes the heredoc, as it
   does in Terraform. Previously the heredoc ran on and the parse failed at an unrelated line. A body
