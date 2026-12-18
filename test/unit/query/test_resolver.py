@@ -293,6 +293,25 @@ class TestSkipLabels(TestCase):
         results = resolve_path(doc, parse_path("block~[select(.x)]"))
         self.assertEqual(len(results), 1)
 
+    def test_skip_remaining_labels_after_label(self):
+        doc = DocumentView.parse('resource "aws_instance" "main" {\n  ami = "test"\n}\n')
+        results = resolve_path(doc, parse_path("resource.aws_instance~.ami"))
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].name, "ami")
+
+    def test_select_on_label_segment(self):
+        doc = DocumentView.parse(
+            'resource "aws_instance" "a" {\n  tags = {}\n}\n'
+            'resource "aws_instance" "b" {}\n'
+            'resource "aws_s3" "c" {\n  tags = {}\n}\n'
+        )
+        for query in (
+            "resource.aws_instance[select(.tags)]",
+            "resource.aws_instance~[select(.tags)]",
+        ):
+            results = resolve_path(doc, parse_path(query))
+            self.assertEqual([r.name_labels for r in results], [["aws_instance", "a"]], query)
+
     def test_skip_labels_delegates_to_body(self):
         doc = DocumentView.parse('resource "aws" "main" {\n  tags = {}\n}\n')
         # Without ~ : need to consume labels
