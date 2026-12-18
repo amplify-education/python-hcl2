@@ -211,6 +211,14 @@ class TestEvaluatePredicate(TestCase):
         self.assertFalse(evaluate_predicate(pred, attrs[0]))
         self.assertTrue(evaluate_predicate(pred, attrs[1]))
 
+    def test_block_attribute_compares_its_value(self):
+        doc = self._make_doc('resource "aws_instance" "main" {\n  count = 3\n  ami = "ami-123"\n}\n')
+        block = doc.blocks()[0]
+        self.assertTrue(evaluate_predicate(parse_predicate(".count == 3"), block))
+        self.assertTrue(evaluate_predicate(parse_predicate(".count > 2"), block))
+        self.assertFalse(evaluate_predicate(parse_predicate(".count < 3"), block))
+        self.assertTrue(evaluate_predicate(parse_predicate('.ami == "\\"ami-123\\""'), block))
+
     def test_type_accessor_block(self):
         doc = self._make_doc('resource "aws_instance" "main" {}\n')
         blocks = doc.blocks()
@@ -483,6 +491,14 @@ class TestStringFunctions(TestCase):
         attrs = doc.body.attributes()
         pred = parse_predicate('.value | test("^ami-[0-9]+")')
         self.assertFalse(evaluate_predicate(pred, attrs[0]))
+
+    def test_evaluate_string_functions_on_block_attribute(self):
+        doc = DocumentView.parse('resource "aws_instance" "main" {\n  ami = "ami-12345"\n}\n')
+        block = doc.blocks()[0]
+        self.assertTrue(evaluate_predicate(parse_predicate('.ami | test("^ami-[0-9]+$")'), block))
+        self.assertTrue(evaluate_predicate(parse_predicate('.ami | startswith("ami-")'), block))
+        self.assertTrue(evaluate_predicate(parse_predicate('.ami | endswith("345")'), block))
+        self.assertFalse(evaluate_predicate(parse_predicate('.ami | contains("ami =")'), block))
 
     def test_evaluate_startswith_true(self):
         doc = DocumentView.parse('name = "prod-api"\n')
