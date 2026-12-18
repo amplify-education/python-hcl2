@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## \[Unreleased\]
 
-- Nothing yet.
+### Fixed
+
+- `hq` now accepts the jq-style `.[*]`, `.[N]` and `.[select(...)]` after a recursive-descent
+  segment too: `*..function_call:*.[*]` failed with `Invalid path segment: '[*]'`.
 
 ## \[8.3.0\] - 2026-12-16
 
