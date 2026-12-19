@@ -69,9 +69,13 @@ The `Builder` class produces dicts with the correct `__is_block__` markers so th
 import hcl2
 
 doc = hcl2.Builder()
-res = doc.block("resource", labels=["aws_instance", "web"],
-                ami="abc-123", instance_type="t2.micro")
-res.block("tags", Name="HelloWorld")
+doc.block(
+    "resource",
+    labels=['"aws_instance"', '"web"'],
+    ami="${data.aws_ami.ubuntu.id}",
+    instance_type='"t2.micro"',
+    tags={"Name": '"HelloWorld"'},
+)
 
 hcl_string = hcl2.dumps(doc.build())
 ```
@@ -80,14 +84,21 @@ Output:
 
 ```hcl
 resource "aws_instance" "web" {
-  ami           = "abc-123"
+  ami           = data.aws_ami.ubuntu.id
   instance_type = "t2.micro"
-
-  tags {
-    Name = "HelloWorld"
+  tags          = {
+    Name = "HelloWorld",
   }
 }
 ```
+
+The double quotes in `'"t2.micro"'` are part of the HCL string. The resource
+labels use the same convention. The `ami` expression refers to a data source
+defined elsewhere. Passing a dict for `tags` creates an object attribute.
+Calling `.block("tags", ...)` would create a nested block.
+
+Inside a quoted string, `'"web-${var.env}"'` interpolates `var.env`. Use
+`'"web-$${var.env}"'` to keep `${var.env}` as literal text.
 
 ### Builder.block()
 
