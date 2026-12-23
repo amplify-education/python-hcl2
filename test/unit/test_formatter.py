@@ -14,7 +14,7 @@ from hcl2.rules.containers import (
     ObjectRule,
     TupleRule,
 )
-from hcl2.rules.expressions import ExprTermRule
+from hcl2.rules.expressions import ConditionalRule, ExprTermRule
 from hcl2.rules.for_expressions import (
     ForCondRule,
     ForIntroRule,
@@ -34,6 +34,7 @@ from hcl2.rules.tokens import (
     LBRACE,
     LSQB,
     NAME,
+    QMARK,
     RBRACE,
     RSQB,
 )
@@ -382,6 +383,17 @@ class TestFormatObjectRule(TestCase):
         # Should have newlines between the elements
         nlc_count = sum(1 for c in obj._children if isinstance(c, NewLineOrCommentRule))
         self.assertGreaterEqual(nlc_count, 3)  # after LBRACE, between elems, before RBRACE
+
+    def test_operation_as_value(self):
+        """Nested in an expression, an operation is the value itself, without an ExprTermRule."""
+        f = _fmt()
+        condition, if_true, if_false = (_make_expr_term(_make_identifier(name)) for name in "abc")
+        value = ConditionalRule([condition, QMARK(), if_true, COLON(), if_false])
+        obj = _make_object([ObjectElemRule([ObjectElemKeyRule([_make_identifier("key")]), EQ(), value])])
+
+        f.format_object_rule(obj, indent_level=1)
+        nlc_count = sum(1 for c in obj._children if isinstance(c, NewLineOrCommentRule))
+        self.assertGreaterEqual(nlc_count, 2)
 
 
 # --- format_expression dispatch ---
