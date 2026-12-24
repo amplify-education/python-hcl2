@@ -409,6 +409,42 @@ class TestNegativeIntegerLiterals(TestCase):
         """`10 -3` is a subtraction, not two adjacent literals."""
         self.assertEqual(loads("x = 10 -3\n"), {"x": "${10 - 3}"})
 
+    def test_unspaced_subtraction_of_longer_numbers(self):
+        """The minus is an operator however many digits follow it."""
+        for source, expected in (
+            ("32-20", "${32 - 20}"),
+            ("32 -20", "${32 - 20}"),
+            ("32-1.5", "${32 - 1.5}"),
+            ("32-1e5", "${32 - 1e5}"),
+            ("-32-20", "${-32 - 20}"),
+            ("-1-2.5", "${-1 - 2.5}"),
+            ("10-1-2.5", "${10 - 1 - 2.5}"),
+            ("length(var.x)-10", "${length(var.x) - 10}"),
+            ("var.x[0]-10", "${var.x[0] - 10}"),
+            ("cidrsubnet(var.x, 28-16, 1)", "${cidrsubnet(var.x, 28 - 16, 1)}"),
+            ('"n-${32-20}"', '"n-${32 - 20}"'),
+        ):
+            with self.subTest(source=source):
+                data = loads(f"x = {source}\n")
+                self.assertEqual(data, {"x": expected})
+                self.assertEqual(loads(dumps(data)), data)
+
+    def test_stacked_unary_operators(self):
+        for source in ("!!var.x", "!-1", "!-20", "-!var.x", "--1", "--20"):
+            with self.subTest(source=source):
+                data = loads(f"x = {source}\n")
+                self.assertEqual(data, {"x": "${" + source + "}"})
+                self.assertEqual(dumps(data), f"x = {source}\n")
+
+    def test_force_operation_parentheses_ignores_digit_count(self):
+        options = SerializationOptions(force_operation_parentheses=True)
+        for number in ("4", "42", "4.5"):
+            with self.subTest(number=number):
+                self.assertEqual(
+                    loads(f"x = 2 * -{number}\n", serialization_options=options),
+                    {"x": f"${{2 * (-{number})}}"},
+                )
+
     def test_negated_reference_is_still_an_expression(self):
         self.assertEqual(loads("x = -var.count\n"), {"x": "${-var.count}"})
 
@@ -419,11 +455,11 @@ class TestNegativeIntegerLiterals(TestCase):
         self.assertEqual(loads("x = -(3)\n"), {"x": "${-(3)}"})
 
     def test_scientific_notation_is_unaffected(self):
-        """`-1e10` never reaches the unary path: it lexes as a single FLOAT_LITERAL."""
+        """`-1e10` stays an expression, like the spaced form below."""
         self.assertEqual(loads("x = -1e10\n"), {"x": "${-1e10}"})
 
     def test_spaced_negation_of_scientific_notation_stays_an_expression(self):
-        """The spaced form *is* a unary op, and its operand is a string.
+        """This is a unary op, and its operand is a string.
 
         `preserve_scientific_notation` (on by default) keeps `1e10` as source
         text, so there is no number to negate and the expression form stands.
