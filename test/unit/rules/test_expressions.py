@@ -462,11 +462,18 @@ class TestUnaryOpRuleNegativeNumbers(TestCase):
         ctx = SerializationContext(inside_dollar_string=True)
         self.assertEqual(rule.serialize(context=ctx), "-3")
 
-    def test_force_parens_keeps_expression_form(self):
-        """A bare number cannot carry the parentheses that option requests."""
+    def test_force_parens_folds_a_top_level_negation(self):
+        """Without a parent there are no parentheses to add, so the number stays a number."""
         rule = self._make_unary("-", 3)
         opts = SerializationOptions(force_operation_parentheses=True)
-        self.assertEqual(rule.serialize(options=opts), "${-3}")
+        self.assertEqual(rule.serialize(options=opts), -3)
+
+    def test_force_parens_keeps_a_nested_negation_as_expression(self):
+        """A bare number cannot carry the parentheses that option requests."""
+        rule = self._make_unary("-", 3)
+        StubExpression("outer", children=[rule])
+        opts = SerializationOptions(force_operation_parentheses=True)
+        self.assertEqual(rule.serialize(options=opts), "${(-3)}")
 
     def test_boolean_operand_is_not_treated_as_a_number(self):
         """`bool` subclasses `int`, so without the guard `-true` would serialize to -1.
@@ -476,13 +483,12 @@ class TestUnaryOpRuleNegativeNumbers(TestCase):
         with `inside_dollar_string` set, and `LiteralValueRule` yields the string
         "true" in that context. See `TestNegatedKeywords` for the parsed path.
         """
-        options = SerializationOptions()
-        self.assertIsNone(UnaryOpRule._negate_numeric_literal("-", True, options))
-        self.assertIsNone(UnaryOpRule._negate_numeric_literal("-", False, options))
+        self.assertIsNone(UnaryOpRule._negate_numeric_literal("-", True))
+        self.assertIsNone(UnaryOpRule._negate_numeric_literal("-", False))
 
     def test_zero_operand_returns_zero_not_none(self):
         """The caller must test `is not None`; plain truthiness would drop `-0`."""
-        result = UnaryOpRule._negate_numeric_literal("-", 0, SerializationOptions())
+        result = UnaryOpRule._negate_numeric_literal("-", 0)
         self.assertEqual(result, 0)
         self.assertIsNotNone(result)
 

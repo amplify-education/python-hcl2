@@ -444,6 +444,19 @@ class TestNegativeIntegerLiterals(TestCase):
                     {"x": f"${{2 * (-{number})}}"},
                 )
 
+    def test_force_operation_parentheses_keeps_standalone_negatives_numbers(self):
+        """Only an operand needs parentheses; a value on its own stays a number."""
+        options = SerializationOptions(force_operation_parentheses=True)
+        for source, expected in (
+            ("-4", -4),
+            ("-42", -42),
+            ("-4.5", -4.5),
+            ("[-4, -42]", [-4, -42]),
+            ("{ k = -42 }", {"k": -42}),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(loads(f"x = {source}\n", serialization_options=options), {"x": expected})
+
     def test_negated_reference_is_still_an_expression(self):
         self.assertEqual(loads("x = -var.count\n"), {"x": "${-var.count}"})
 
