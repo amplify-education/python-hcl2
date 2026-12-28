@@ -73,6 +73,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   Terraform. Inside an object the line break is the separator, since Terraform rejects a comma at
   the start of a line there. Thanks, @livingstaccato
   ([#338](https://github.com/amplify-education/python-hcl2/issues/338))
+- `heredocs_to_strings` writes a heredoc's value as a quoted string: `<<EOT\nhello\nEOT` becomes
+  `"hello\n"`. It quoted the heredoc's own source, markers and line breaks included, which OpenTofu
+  rejects as an invalid multi-line string. A heredoc with no quoted spelling -- a `${...}` that runs
+  across lines, or a `~` strip marker -- stays a heredoc. Thanks, @livingstaccato
+  ([#337](https://github.com/amplify-education/python-hcl2/issues/337))
 
 ## \[8.3.0\] - 2026-12-16
 
