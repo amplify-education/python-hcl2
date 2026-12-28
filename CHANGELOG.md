@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## \[Unreleased\]
 
+### Changed
+
+- With `force_operation_parentheses`, a negative number nested in an operation is parenthesised
+  whatever its length: `2 * -42` and `2 * -4.5` now give `2 * (-42)` and `2 * (-4.5)`, as `2 * -4`
+  already did. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+
 ### Fixed
 
 - `dumps` no longer raises `AttributeError` when an object inside an expression has an operation as a
@@ -14,6 +20,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   ([#376](https://github.com/amplify-education/python-hcl2/pull/376))
 - `hq` now accepts the jq-style `.[*]`, `.[N]` and `.[select(...)]` after a recursive-descent
   segment too: `*..function_call:*.[*]` failed with `Invalid path segment: '[*]'`.
+- A subtraction written without a space after the minus parses whatever the length of the number.
+  `32-20`, `var.x -10` and `32-1.5` raised `UnexpectedToken`, and `-1-2.5` raised `ValueError`, while
+  `32-2` and `32 - 20` worked. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- Stacked unary operators such as `!!var.x` and `!-1` parse.
+  ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
 
 ## \[8.3.0\] - 2026-12-16
 

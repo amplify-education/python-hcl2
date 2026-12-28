@@ -24,12 +24,13 @@ NAME : /[a-zA-Z_][a-zA-Z0-9_-]*/
 ESCAPED_INTERPOLATION.2: /\$\$\{[^}]*\}/
 ESCAPED_DIRECTIVE.2: /%%\{[^}]*\}/
 STRING_CHARS.1: /(?:(?!\$\$\{)(?!\$\{)(?!%%\{)(?!%\{)[^"\\]|\\.|(?:\$(?!\$?\{))|(?:%(?!%?\{)))+/
+// Unsigned, as in HCL: `-` is always the MINUS operator. A sign in these tokens
+// would swallow the operator of an unspaced subtraction such as `32-20`.
 DECIMAL : "0".."9"
-NEGATIVE_DECIMAL : "-" DECIMAL
 EXP_MARK : ("e" | "E") ("+" | "-")? DECIMAL+
-INT_LITERAL: NEGATIVE_DECIMAL? DECIMAL+
-FLOAT_LITERAL: (NEGATIVE_DECIMAL? DECIMAL+ | NEGATIVE_DECIMAL+) "." DECIMAL+ (EXP_MARK)?
-               | (NEGATIVE_DECIMAL? DECIMAL+ | NEGATIVE_DECIMAL+) (EXP_MARK)
+INT_LITERAL: DECIMAL+
+FLOAT_LITERAL: DECIMAL+ "." DECIMAL+ (EXP_MARK)?
+               | DECIMAL+ (EXP_MARK)
 
 // Operators
 DOUBLE_EQ : "=="
@@ -207,7 +208,7 @@ mul_binary_term : mul_binary_operator new_line_or_comment? unary_expr -> binary_
 
 // Unary (highest precedence for operations)
 ?unary_expr : unary_op | expr_term
-!unary_op : (MINUS | NOT) expr_term
+!unary_op : (MINUS | NOT) unary_expr
 
 // Expression terms
 expr_term : LPAR new_line_or_comment? expression new_line_or_comment? RPAR

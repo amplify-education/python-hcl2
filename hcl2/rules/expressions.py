@@ -293,7 +293,7 @@ class BinaryOpRule(ExpressionRule):
 class UnaryOpRule(ExpressionRule):
     """Rule for unary operations (e.g. negation, logical not)."""
 
-    _children_layout: Tuple[LarkToken, ExprTermRule]
+    _children_layout: Tuple[LarkToken, Union[ExprTermRule, "UnaryOpRule"]]
 
     @staticmethod
     def lark_name() -> str:
@@ -321,9 +321,8 @@ class UnaryOpRule(ExpressionRule):
             # A negated numeric literal is a number, not an expression. The
             # lexer splits `-3` into MINUS and INT_LITERAL because MINUS is also
             # the binary operator (`1 -3` must stay a subtraction), so negative
-            # integers arrive here rather than as a single token. Recombining
-            # them keeps `-3` an int, matching `-3.5`, which FLOAT_LITERAL
-            # already matches whole.
+            # numbers arrive here rather than as a single token. Recombining
+            # them keeps `-3` an int and `-3.5` a float.
             negated = self._negate_numeric_literal(operator, operand, options)
             if negated is not None:
                 return negated
