@@ -11,6 +11,18 @@
       "empty": "\"\"",
       "empty_trimmed": "\"\"",
       "blank_line_only": "\"\\n\"",
+      "interp_quotes": "\"${upper(\"a\")} \\\"b\\\"\\n\"",
+      "nested_braces": "\"${lookup({k = \"}\"}, \"k\")}\\n\"",
+      "escaped_sigil": "\"cost $${price} and %%{tag}\\n\"",
+      "multiline_interp": "\"<<EOF\na ${join(\",\",\n  [\"x\", \"y\"])}\nEOF\"",
+      "strip_marker": "\"<<EOF\n%{ for s in [\"a\", \"b\"] ~}\n- ${s}\n%{ endfor ~}\nEOF\"",
+      "in_list": [
+        "\"item\\n\"",
+        "\"after\""
+      ],
+      "in_object": {
+        "k": "\"v\\n\""
+      },
       "after_empty": "\"still parsed\"",
       "__is_block__": true
     }

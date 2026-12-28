@@ -42,5 +42,39 @@ EOF
 
 EOF
 
+  interp_quotes = <<EOF
+${upper("a")} "b"
+EOF
+
+  nested_braces = <<EOF
+${lookup({k = "}"}, "k")}
+EOF
+
+  escaped_sigil = <<EOF
+cost $${price} and %%{tag}
+EOF
+
+  multiline_interp = <<EOF
+a ${join(",",
+  ["x", "y"])}
+EOF
+
+  strip_marker = <<EOF
+%{ for s in ["a", "b"] ~}
+- ${s}
+%{ endfor ~}
+EOF
+
+  in_list = [<<EOF
+item
+EOF
+  , "after"]
+
+  in_object = {
+    k = <<EOF
+v
+EOF
+  }
+
   after_empty = "still parsed"
 }
