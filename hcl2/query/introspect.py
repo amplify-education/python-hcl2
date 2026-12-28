@@ -80,7 +80,8 @@ def build_schema() -> Dict[str, Any]:
         "query_guide": {
             "mode_preference": [
                 "1. Structural (default) — preferred for all queries. jq-like syntax.",
-                "2. Hybrid (::) — only when you need Python on structural results.",
+                "2. Hybrid (--hybrid, ::) — requires the --hybrid flag; only when you need "
+                "Python on structural results.",
                 "3. Eval (-e) — last resort. Many expressions are blocked for safety.",
             ],
             "structural_syntax": {

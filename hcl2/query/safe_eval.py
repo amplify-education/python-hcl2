@@ -101,6 +101,15 @@ _SAFE_BUILTINS.update({"True": True, "False": False, "None": None})
 # a Lark tree's `to_lark`), which chain to the real builtins and break the
 # sandbox. Anything not listed here is rejected. This set must grow when a new
 # query-view accessor or a genuinely-needed stdlib method is used in expressions.
+#
+# The match is by NAME ONLY, not by type: an allowed name passes on every object,
+# so only add names that are safe to reach on anything. Deliberately excluded:
+#   - `format`: str.format resolves `{0.attr[key]}` fields at runtime, below the
+#     AST, so it reaches arbitrary attributes/globals the validator never sees.
+#     String `+` and `str()` cover the legitimate uses.
+#   - `parse` / `parse_file`: DocumentView constructors; `parse_file` reads any
+#     file on disk. No expression needs to build a new document.
+#   - `raw`: exposes the internal IR node, the start of the original escape chain.
 _ALLOWED_ATTRIBUTES = frozenset(
     {
         # Query-view surface (hcl2/query/*.py NodeView hierarchy)
@@ -129,9 +138,6 @@ _ALLOWED_ATTRIBUTES = frozenset(
         "name",
         "name_labels",
         "parent_view",
-        "parse",
-        "parse_file",
-        "raw",
         "second_iterator_name",
         "start_line",
         "to_dict",
@@ -156,7 +162,6 @@ _ALLOWED_ATTRIBUTES = frozenset(
         "replace",
         "find",
         "count",
-        "format",
         "title",
         "capitalize",
         "items",

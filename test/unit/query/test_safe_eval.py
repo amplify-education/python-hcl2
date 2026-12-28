@@ -148,6 +148,32 @@ class TestSafeEval(TestCase):
         with self.assertRaises(UnsafeExpressionError):
             validate_expression(expr)
 
+    def test_rejects_frame_escape_chain_without_subscript(self):
+        # Same chain minus the trailing subscript, so the attribute allowlist
+        # (not the subscript guard) must be what rejects it.
+        expr = "x.raw.to_lark().iter_subtrees_topdown().gi_frame.f_globals"
+        with self.assertRaises(UnsafeExpressionError):
+            validate_expression(expr)
+
+    def test_rejects_str_format(self):
+        # str.format resolves {0.attr[key]} fields at runtime, below the AST, so
+        # 'format' must not be reachable at all.
+        with self.assertRaises(UnsafeExpressionError) as ctx:
+            validate_expression('"{0.__class__}".format(x)')
+        self.assertIn("format", str(ctx.exception))
+
+    def test_rejects_parse_and_parse_file(self):
+        # DocumentView.parse / parse_file build documents (parse_file reads disk);
+        # no expression needs them.
+        for attr in ("parse", "parse_file"):
+            with self.assertRaises(UnsafeExpressionError):
+                validate_expression(f"doc.{attr}")
+
+    def test_rejects_raw(self):
+        # 'raw' exposes the internal IR node — the start of the escape chain.
+        with self.assertRaises(UnsafeExpressionError):
+            validate_expression("x.raw")
+
     def test_rejects_internal_attributes(self):
         # Non-dunder internals that the old prefix filter missed.
         for attr in ("gi_frame", "f_globals", "f_builtins", "cr_frame", "co_code", "to_lark"):
