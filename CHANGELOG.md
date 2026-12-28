@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- `dumps` no longer raises `AttributeError` when an object inside an expression has an operation as a
+  value, as in `merge({ a = var.b ? 1 : 2 }, var.c)` or `jsonencode({ a = var.b == "x" })`.
+  ([#376](https://github.com/amplify-education/python-hcl2/pull/376))
 - `hq` now accepts the jq-style `.[*]`, `.[N]` and `.[select(...)]` after a recursive-descent
   segment too: `*..function_call:*.[*]` failed with `Invalid path segment: '[*]'`.
 
