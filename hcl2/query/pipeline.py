@@ -60,11 +60,16 @@ def split_pipeline(query_str: str) -> List[str]:
     paren_depth = 0
     brace_depth = 0
     in_string = False
+    escaped = False
 
-    for i, char in enumerate(query_str):
+    for char in query_str:
         if in_string:
             current.append(char)
-            if char == '"' and (i == 0 or query_str[i - 1] != "\\"):
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
                 in_string = False
             continue
 
@@ -156,14 +161,29 @@ def classify_stage(stage_str: str) -> Any:
 
 
 def _split_construct_fields(inner: str) -> List[str]:
-    """Split the inner part of ``{...}`` on commas, respecting brackets and parens."""
+    """Split the inner part of ``{...}`` on commas, respecting brackets, parens, and quotes."""
     fields: List[str] = []
     current: List[str] = []
     bracket_depth = 0
     paren_depth = 0
+    in_string = False
+    escaped = False
 
     for char in inner:
-        if char == "[":
+        if in_string:
+            current.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+
+        if char == '"':
+            in_string = True
+            current.append(char)
+        elif char == "[":
             bracket_depth += 1
             current.append(char)
         elif char == "]":
@@ -190,6 +210,39 @@ def _split_construct_fields(inner: str) -> List[str]:
     return fields
 
 
+def _find_top_level_colon(field: str) -> int:
+    """Return index of the first ``:`` outside brackets, parens, and quotes, or -1."""
+    bracket_depth = 0
+    paren_depth = 0
+    in_string = False
+    escaped = False
+
+    for i, char in enumerate(field):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+
+        if char == '"':
+            in_string = True
+        elif char == "[":
+            bracket_depth += 1
+        elif char == "]":
+            bracket_depth -= 1
+        elif char == "(":
+            paren_depth += 1
+        elif char == ")":
+            paren_depth -= 1
+        elif char == ":" and bracket_depth == 0 and paren_depth == 0:
+            return i
+
+    return -1
+
+
 def _parse_construct(inner: str) -> List[Tuple[str, List[PathSegment]]]:
     """Parse the fields inside ``{...}`` into (key, path_segments) pairs."""
     raw_fields = _split_construct_fields(inner)
@@ -198,9 +251,9 @@ def _parse_construct(inner: str) -> List[Tuple[str, List[PathSegment]]]:
 
     result: List[Tuple[str, List[PathSegment]]] = []
     for field in raw_fields:
-        if ":" in field:
+        colon_idx = -1 if field.startswith(".") else _find_top_level_colon(field)
+        if colon_idx != -1:
             # Renamed: key: .path
-            colon_idx = field.index(":")
             key = field[:colon_idx].strip()
             path_str = field[colon_idx + 1 :].strip()
             if path_str.startswith(".") and len(path_str) > 1:

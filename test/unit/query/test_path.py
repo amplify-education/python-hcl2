@@ -257,3 +257,37 @@ class TestParsePath(TestCase):
         self.assertEqual(parse_path(dotted), parse_path(bracket))
         self.assertEqual(parse_path(dotted)[0].name, "module")
         self.assertIsNotNone(parse_path(dotted)[0].predicate)
+
+    def test_select_with_closing_paren_bracket_in_string(self):
+        segments = parse_path('resource[select(.name == "a)]b")]')
+        self.assertEqual(segments[0].name, "resource")
+        self.assertEqual(segments[0].predicate.value, "a)]b")
+
+        segments = parse_path('resource[select(.name | contains(")]"))]')
+        self.assertEqual(segments[0].name, "resource")
+        self.assertEqual(segments[0].predicate.accessor.builtin, "contains")
+        self.assertEqual(segments[0].predicate.accessor.builtin_arg, ")]")
+
+    def test_select_with_nested_parens_and_quoted_paren(self):
+        segments = parse_path('resource[select(any(.tags; .key == "a)"))][0]')
+        self.assertEqual(segments[0].name, "resource")
+        self.assertEqual(segments[0].index, 0)
+        self.assertEqual(segments[0].predicate.predicate.value, "a)")
+
+    def test_select_with_escaped_backslash_before_closing_quote(self):
+        segments = parse_path('resource[select(.name == "foo\\\\")]')
+        self.assertEqual(segments[0].predicate.value, "foo\\")
+
+    def test_recursive_descent_with_quoted_brackets_and_dots(self):
+        segments = parse_path('a..b[select(.c == "x].y")].d')
+        self.assertEqual([seg.name for seg in segments], ["a", "b", "d"])
+        self.assertEqual([seg.recursive for seg in segments], [False, True, False])
+        self.assertEqual(segments[1].predicate.value, "x].y")
+
+        segments = parse_path('a..b[select(.c == "[")].d')
+        self.assertEqual([seg.name for seg in segments], ["a", "b", "d"])
+        self.assertEqual(segments[1].predicate.value, "[")
+
+    def test_jq_iterate_inside_quoted_string_preserved(self):
+        segments = parse_path('resource[select(.name == ".[]")]')
+        self.assertEqual(segments[0].predicate.value, ".[]")

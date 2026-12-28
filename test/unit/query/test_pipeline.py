@@ -48,6 +48,17 @@ class TestSplitPipeline(TestCase):
         self.assertEqual(result[0], '"a\\"b | c"')
         self.assertEqual(result[1], "y")
 
+    def test_escaped_backslash_before_closing_quote(self):
+        result = split_pipeline('"foo\\\\" | y')
+        self.assertEqual(result, ['"foo\\\\"', "y"])
+
+        result = split_pipeline('resource[select(.name == "foo\\\\")] | .ami')
+        self.assertEqual(result, ['resource[select(.name == "foo\\\\")]', ".ami"])
+
+    def test_escaped_backslash_and_quote_in_string(self):
+        result = split_pipeline('"a\\\\\\"b | c" | y')
+        self.assertEqual(result, ['"a\\\\\\"b | c"', "y"])
+
     def test_empty_stage_error(self):
         with self.assertRaises(QuerySyntaxError):
             split_pipeline("x | | y")
@@ -325,3 +336,22 @@ class TestConstructStage(TestCase):
         stage = classify_stage("{first: .items[0]}")
         self.assertIsInstance(stage, ConstructStage)
         self.assertEqual(stage.fields[0][0], "first")
+
+    def test_construct_with_quoted_delimiters_in_select(self):
+        stage = classify_stage('{x: .resource[select(.name == "a,b)c")].ami, y: .bar}')
+        self.assertIsInstance(stage, ConstructStage)
+        self.assertEqual([k for k, _ in stage.fields], ["x", "y"])
+        self.assertEqual(stage.fields[0][1][0].predicate.value, "a,b)c")
+
+    def test_construct_shorthand_with_quoted_colon_in_select(self):
+        stage = classify_stage('{.resource[select(.name == "a:b")].ami}')
+        self.assertIsInstance(stage, ConstructStage)
+        self.assertEqual(stage.fields[0][0], "ami")
+        self.assertEqual(stage.fields[0][1][0].predicate.value, "a:b")
+
+    def test_execute_pipeline_with_quoted_delimiters(self):
+        r = self._run(
+            'resource "aws" "a)]b" {\n  ami = "val:1"\n}\n',
+            'resource[select(.name_labels[1] == "a)]b")] | {.ami}',
+        )
+        self.assertEqual(r, [{"ami": '"val:1"'}])
