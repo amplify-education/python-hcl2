@@ -78,6 +78,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   rejects as an invalid multi-line string. A heredoc with no quoted spelling -- a `${...}` that runs
   across lines, or a `~` strip marker -- stays a heredoc. Thanks, @livingstaccato
   ([#337](https://github.com/amplify-education/python-hcl2/issues/337))
+- `hq` respects quoted strings and nested parentheses when splitting paths, `select()` brackets,
+  pipelines and `{...}` fields: `resource[select(.name == "a)]b")]` and `a..b[select(.c == "x].y")]`
+  no longer split inside the string, `"x.[]y"` is no longer rewritten to `"x[*]y"`, and a string
+  ending in an escaped backslash no longer swallows the `|` after it. Thanks, @deadmigisnow
+  ([#386](https://github.com/amplify-education/python-hcl2/pull/386))
 
 ## \[8.3.0\] - 2026-12-16
 
