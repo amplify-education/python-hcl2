@@ -31,3 +31,9 @@ variable "operations" {
     }
   }, var.c)
 }
+
+variable "encoded" {
+  default = jsonencode({
+    equal = var.env == "prod"
+  })
+}
