@@ -1,6 +1,7 @@
 # pylint: disable=C0103,C0114,C0115,C0116
 from unittest import TestCase
 
+import hcl2
 from hcl2.builder import Builder
 from hcl2.const import IS_BLOCK
 
@@ -151,3 +152,24 @@ class TestBuilderIntegration(TestCase):
 
         data = result["resource"][1]["aws_s3_bucket"]["data"]
         self.assertEqual(data["bucket"], "my-bucket")
+
+    def test_documented_example_output(self):
+        """The Builder example in README.md and docs/03_advanced_api.md produces the output shown there."""
+        doc = Builder()
+        doc.block(
+            "resource",
+            labels=['"aws_instance"', '"web"'],
+            ami="${data.aws_ami.ubuntu.id}",
+            instance_type='"t2.micro"',
+            tags={"Name": '"HelloWorld"'},
+        )
+        self.assertEqual(
+            hcl2.dumps(doc.build()),
+            'resource "aws_instance" "web" {\n'
+            "  ami           = data.aws_ami.ubuntu.id\n"
+            '  instance_type = "t2.micro"\n'
+            "  tags          = {\n"
+            '    Name = "HelloWorld",\n'
+            "  }\n"
+            "}\n",
+        )
