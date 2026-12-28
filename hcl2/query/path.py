@@ -109,7 +109,7 @@ def parse_path(path_str: str) -> List[PathSegment]:  # pylint: disable=too-many-
     return segments
 
 
-def _skip_quoted_string(text: str, start: int) -> int:
+def skip_quoted_string(text: str, start: int) -> int:
     """Return the index immediately after the double-quoted string at *start*."""
     i = start + 1
     while i < len(text):
@@ -130,7 +130,7 @@ def _normalize_jq_iterate(path_str: str) -> str:
     i = 0
     while i < len(path_str):
         if path_str[i] == '"':
-            end = _skip_quoted_string(path_str, i)
+            end = skip_quoted_string(path_str, i)
             out.append(path_str[i:end])
             i = end
         elif path_str.startswith(".[]", i):
@@ -149,7 +149,7 @@ def _find_matching_paren(text: str, start: int) -> int:
     while i < len(text):
         char = text[i]
         if char == '"':
-            i = _skip_quoted_string(text, i)
+            i = skip_quoted_string(text, i)
             continue
         if char == "(":
             paren_depth += 1
@@ -195,7 +195,7 @@ def _split_path(path_str: str) -> List[Tuple[bool, str]]:
             current.append(char)
             i += 1
         elif char == '"':
-            end = _skip_quoted_string(path_str, i)
+            end = skip_quoted_string(path_str, i)
             current.append(path_str[i:end])
             i = end
         elif char == "." and current and path_str[i + 1 : i + 2] == "[" and not bracket_depth + paren_depth:
