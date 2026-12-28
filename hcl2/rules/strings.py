@@ -2,7 +2,7 @@
 
 import re
 import sys
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, List, Optional, Set, Tuple, Union
 
 from lark.tree import Meta
 
@@ -21,7 +21,7 @@ from hcl2.rules.tokens import (
     STRIP_MARKER,
     TEMPLATE_STRING,
 )
-from hcl2.template import map_literal_spans, resolve_escaped_markers
+from hcl2.template import INTERPOLATION, LITERAL, has_quoted_spelling, map_literal_spans, split_template
 from hcl2.utils import (
     HEREDOC_PATTERN,
     HEREDOC_TRIM_PATTERN,
@@ -68,6 +68,67 @@ def _strip_closing_marker_indent(text: str) -> str:
 def _resolve_literal(text: str) -> str:
     """Resolve a literal stretch of quoted source into the characters it means."""
     return process_escape_sequences(text.replace("$${", "${").replace("%%{", "%{"))
+
+
+def _body_spans(body: str, dedent: bool) -> List[Tuple[str, str]]:
+    """Split a heredoc *body* into its spans once, dedenting a `<<-` body in them.
+
+    The margin is the smallest indent any content line carries.
+
+    The spec measures "any literal string at the start of each line", so a
+    blank line offers no measurement. Counting it as zero would drag the
+    margin down and cancel the dedent for every other line. A line that
+    offered no measurement is left exactly as written -- OpenTofu keeps a
+    six-space line inside a four-space heredoc at six spaces rather than two.
+
+    It also says "spaces", but the reference implementation does not read
+    that as narrowly: OpenTofu dedents a tab-indented `<<-` heredoc by one tab
+    per level. Measuring whitespace characters rather than spaces alone
+    matches it, and is identical to counting spaces on the space-indented
+    input that reading the letter of the spec would cover.
+
+    A line that begins inside a `${...}` span is expression source, not a
+    literal line start, so it neither sets the margin nor loses it. OpenTofu
+    evaluates `<<-EOT\n    a ${\n  "b"\n    }\n    c\n    EOT` to `a b\nc\n`:
+    the shallow `  "b"` does not drag the margin to two.
+    """
+    spans = list(split_template(body, heredoc=True))
+    if not dedent:
+        return spans
+
+    in_span: Set[int] = set()
+    offset = 0
+    for kind, chunk in spans:
+        if kind == INTERPOLATION:
+            in_span.update(offset + index + 1 for index, char in enumerate(chunk) if char == "\n")
+        offset += len(chunk)
+
+    starts = []
+    margin = sys.maxsize
+    position = 0
+    for line in body.split("\n"):
+        indent = _INDENT.match(line).end()  # type: ignore[union-attr]
+        if position not in in_span and indent != len(line):
+            starts.append(position)
+            margin = min(margin, indent)
+        position += len(line) + 1
+    if margin in (0, sys.maxsize):
+        return spans
+
+    # The indent a line loses is whitespace at a literal line start, so it
+    # always falls inside a literal span: a span opens with `$` or `%`.
+    cut: Set[int] = set()
+    for start in starts:
+        cut.update(range(start, start + margin))
+    dedented = []
+    offset = 0
+    for kind, chunk in spans:
+        kept = chunk
+        if kind == LITERAL:
+            kept = "".join(char for index, char in enumerate(chunk, offset) if index not in cut)
+        dedented.append((kind, kept))
+        offset += len(chunk)
+    return dedented
 
 
 def _escape_for_quoted_source(text: str) -> str:
@@ -224,6 +285,8 @@ class HeredocTemplateRule(LarkRule):
     # \r is trimmed alongside \n so a CRLF heredoc does not leave a stray
     # carriage return hanging off the closing marker.
     _trim_chars = "\r\n\t "
+    _pattern = HEREDOC_PATTERN
+    _dedents = False
 
     @staticmethod
     def lark_name() -> str:
@@ -236,27 +299,43 @@ class HeredocTemplateRule(LarkRule):
         return self.children[0]
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
-        """Serialize the heredoc, optionally stripping to a plain string."""
+        """Serialize the heredoc, optionally flattening it to a quoted string or its value."""
         heredoc = self.heredoc.serialize(options, context)
 
-        if not options.preserve_heredocs:
-            match = HEREDOC_PATTERN.match(heredoc)
-            if not match:
-                raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
-            heredoc = _strip_closing_marker_indent(match.group(2))
-            if options.strip_string_quotes and not context.inside_dollar_string:
-                # The caller asked for the value: real newlines, no escaping.
-                # `$${` and `%%{` are resolved, being escapes for a literal
-                # `${` and `%{` rather than characters of the value.
-                # Inside an expression the heredoc is part of that source
-                # (`upper(<<E ...)` must stay `upper("x")`), as in `StringRule`.
-                return resolve_escaped_markers(heredoc, heredoc=True)
-            # Only the literal spans are escaped. Inside `${...}` the text is
-            # expression source, and escaping a quote there rewrites someone
-            # else's code: `${upper("a")}` would become `${upper(\\"a\\")}`,
-            # which OpenTofu rejects outright.
-            return '"' + map_literal_spans(heredoc, _escape_for_quoted_source, heredoc=True) + '"'
+        if options.preserve_heredocs:
+            return self._as_written(heredoc, options, context)
 
+        match = self._pattern.match(heredoc)
+        if not match:
+            raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
+        # One scan of the body serves every question below: the `<<-` margin,
+        # whether a quoted spelling exists, and which stretches to escape.
+        spans = _body_spans(_strip_closing_marker_indent(match.group(2)), self._dedents)
+
+        if options.strip_string_quotes and not context.inside_dollar_string:
+            # The caller asked for the value: real newlines, no escaping.
+            # `$${` and `%%{` are resolved, being escapes for a literal
+            # `${` and `%{` rather than characters of the value.
+            # Inside an expression the heredoc is part of that source
+            # (`upper(<<E ...)` must stay `upper("x")`), as in `StringRule`.
+            return "".join(
+                chunk.replace("$${", "${").replace("%%{", "%{") if kind == LITERAL else chunk
+                for kind, chunk in spans
+            )
+
+        if not has_quoted_spelling(spans):
+            # Handed back as written -- the same form `preserve_heredocs=True`
+            # produces, which reads back as this heredoc.
+            return self._as_written(heredoc, options, context)
+
+        # Only the literal spans are escaped. Inside `${...}` the text is
+        # expression source, and escaping a quote there rewrites someone
+        # else's code: `${upper("a")}` would become `${upper(\\"a\\")}`,
+        # which OpenTofu rejects outright.
+        return '"' + "".join(_escape_for_quoted_source(c) if k == LITERAL else c for k, c in spans) + '"'
+
+    def _as_written(self, heredoc: str, options: SerializationOptions, context: SerializationContext) -> str:
+        """Return the heredoc as written, quoted unless it is expression source."""
         if context.inside_dollar_string:
             # An argument or operand is expression source, so the heredoc goes
             # back as written. It keeps the newline after its closing marker:
@@ -271,70 +350,26 @@ class HeredocTemplateRule(LarkRule):
 
 
 class HeredocTrimTemplateRule(HeredocTemplateRule):
-    """Rule for indented heredoc template strings (<<-MARKER)."""
+    """Rule for indented heredoc template strings (<<-MARKER).
+
+    Its body is dedented by the smallest indent any of its lines carries; see
+    https://github.com/hashicorp/hcl2/blob/master/hcl/hclsyntax/spec.md#template-expressions
+    and `_body_spans`.
+    """
 
     _children_layout: Tuple[HEREDOC_TRIM_TEMPLATE]
+    _pattern = HEREDOC_TRIM_PATTERN
+    _dedents = True
 
     @staticmethod
     def lark_name() -> str:
         """Return the grammar rule name."""
         return "heredoc_template_trim"
 
-    def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
-        """Serialize the trim heredoc, stripping common leading whitespace."""
-        # See https://github.com/hashicorp/hcl2/blob/master/hcl/hclsyntax/spec.md#template-expressions
-        # This is a special version of heredocs that are declared with "<<-",
-        # whose body is dedented by the smallest indent any of its lines carries.
-        heredoc = self.heredoc.serialize(options, context)
-
-        if not options.preserve_heredocs:
-            match = HEREDOC_TRIM_PATTERN.match(heredoc)
-            if not match:
-                raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
-            body = "\n".join(self._dedent(_strip_closing_marker_indent(match.group(2))))
-            if options.strip_string_quotes and not context.inside_dollar_string:
-                # The caller asked for the value: real newlines, no escaping.
-                # Inside an expression it is source, as in `HeredocTemplateRule`.
-                return resolve_escaped_markers(body, heredoc=True)
-            return '"' + map_literal_spans(body, _escape_for_quoted_source, heredoc=True) + '"'
-
-        if context.inside_dollar_string:
-            # Expression source; see `HeredocTemplateRule.serialize`.
-            return heredoc
-        result = heredoc.rstrip(self._trim_chars)
-        if options.strip_string_quotes:
-            return result
-        return f'"{result}"'
-
     @staticmethod
     def _dedent(body: str) -> List[str]:
         """Split *body* into lines and remove the common leading whitespace."""
-        lines = body.split("\n")
-
-        # The margin is the smallest indent any content line carries.
-        #
-        # The spec measures "any literal string at the start of each line", so a
-        # blank line offers no measurement. Counting it as zero would drag the
-        # margin down and cancel the dedent for every other line.
-        #
-        # It also says "spaces", but the reference implementation does not read
-        # that as narrowly: OpenTofu dedents a tab-indented `<<-` heredoc by one
-        # tab per level. Measuring whitespace characters rather than spaces
-        # alone matches it, and is identical to counting spaces on the
-        # space-indented input that reading the letter of the spec would cover.
-        margin = sys.maxsize
-        for line in lines:
-            indent = _INDENT.match(line).end()  # type: ignore[union-attr]
-            if indent == len(line):
-                continue
-            margin = min(margin, indent)
-        if margin == sys.maxsize:
-            margin = 0
-
-        # A line that offered no measurement is left exactly as written --
-        # OpenTofu keeps a six-space line inside a four-space heredoc at six
-        # spaces rather than two.
-        return [line if _INDENT.fullmatch(line) else line[margin:] for line in lines]
+        return "".join(chunk for _, chunk in _body_spans(body, True)).split("\n")
 
 
 class TemplateStringRule(LarkRule):
