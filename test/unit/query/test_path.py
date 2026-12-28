@@ -232,6 +232,24 @@ class TestParsePath(TestCase):
         self.assertEqual(parse_path("resource.[*]"), parse_path("resource[*]"))
         self.assertEqual(parse_path("resource.[0]"), parse_path("resource[0]"))
 
+    def test_jq_dot_after_recursive_descent(self):
+        """a..b.[*], .[N] and .[select(...)] are equivalent to the bracket-only spelling"""
+        self.assertEqual(parse_path("*..function_call:*.[*]"), parse_path("*..function_call:*[*]"))
+        self.assertEqual(parse_path("resource..tags.[0]"), parse_path("resource..tags[0]"))
+        segments = parse_path("a..b.[select(.x)].c")
+        self.assertEqual(segments, parse_path("a..b[select(.x)].c"))
+        self.assertEqual([seg.name for seg in segments], ["a", "b", "c"])
+        self.assertEqual([seg.recursive for seg in segments], [False, True, False])
+        self.assertIsNotNone(segments[1].predicate)
+
+    def test_jq_dot_after_recursive_descent_keeps_dots_in_brackets(self):
+        segments = parse_path('a..b[select(.c == ".[x]")]')
+        self.assertEqual(segments[1].predicate.value, ".[x]")
+
+    def test_jq_dot_needs_a_segment_after_recursive_descent(self):
+        with self.assertRaisesRegex(QuerySyntaxError, "Expected segment after '..'"):
+            parse_path("a...[0]")
+
     def test_jq_dot_before_select_with_pipe_contains(self):
         """The issue #290 query form parses the same as the bracket-only spelling."""
         dotted = 'module.[select(.source | contains("docker_application"))]'
