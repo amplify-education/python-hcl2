@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - With `force_operation_parentheses`, a negative number nested in an operation is parenthesised
   whatever its length: `2 * -42` and `2 * -4.5` now give `2 * (-42)` and `2 * (-4.5)`, as `2 * -4`
   already did. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- The `regex` package is no longer a dependency; `lark` is the only runtime requirement.
+  Thanks, @livingstaccato ([#346](https://github.com/amplify-education/python-hcl2/pull/346))
 - A heredoc written as a function argument or an operand now loads as the heredoc itself:
   `upper(<<EOF\nfoo\nEOF\n)` gives `${upper(<<EOF\nfoo\nEOF\n)}` rather than
   `${upper("<<EOF\nfoo\nEOF")}`, which `dumps` wrote as a multi-line quoted string that Terraform
@@ -53,6 +55,19 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   an inline `#` or `//` comment and the indentation of the line after a `#` or `//` comment:
   `foo = "bar" # Foo` came back as `foo = "bar"# Foo` and the next line lost its indentation.
   ([#278](https://github.com/amplify-education/python-hcl2/issues/278))
+- With `strip_string_quotes`, `$${` and `%%{` resolve to the literal `${` and `%{` they escape, in
+  quoted strings and heredocs: `"$${esc}"` gives `${esc}`, as Terraform evaluates it, not `$${esc}`.
+  Thanks, @livingstaccato ([#336](https://github.com/amplify-education/python-hcl2/issues/336))
+- `strings_to_heredocs` resolves every escape the reader does when writing a heredoc body; `\t`,
+  `\uNNNN` and `\UNNNNNNNN` were written into the body as literal backslash sequences. Thanks,
+  @livingstaccato ([#329](https://github.com/amplify-education/python-hcl2/issues/329))
+- Escapes are no longer added or resolved inside `${...}`, which is expression source: a flattened
+  heredoc holding `${upper("a")}` came back as `"${upper(\"a\")}"`, which Terraform rejects, and
+  `dumps` wrote `"a \"${"b"}\" c"` back as `"a \${"b"}\" c"`. Thanks, @livingstaccato
+  ([#339](https://github.com/amplify-education/python-hcl2/issues/339))
+- An interpolation in a quoted string may carry a strip marker (`"a ${~ "b"} c"`); it raised
+  `UnexpectedToken`. Thanks, @livingstaccato
+  ([#346](https://github.com/amplify-education/python-hcl2/pull/346))
 - `dumps` writes a heredoc inside a list or an object (`<<` and `<<-`) so that it ends its own line:
   it wrote `EOF,`, which closes nothing, so the output did not parse here or in
   Terraform. Inside an object the line break is the separator, since Terraform rejects a comma at

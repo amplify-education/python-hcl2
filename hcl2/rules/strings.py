@@ -2,9 +2,12 @@
 
 import re
 import sys
-from typing import Any, List, Tuple, Union
+from typing import Any, List, Optional, Tuple, Union
+
+from lark.tree import Meta
 
 from hcl2.rules.abstract import LarkRule
+from hcl2.rules.directives import _insert_strip_optionals
 from hcl2.rules.expressions import ExpressionRule
 from hcl2.rules.tokens import (
     DBLQUOTE,
@@ -15,8 +18,10 @@ from hcl2.rules.tokens import (
     INTERP_START,
     RBRACE,
     STRING_CHARS,
+    STRIP_MARKER,
     TEMPLATE_STRING,
 )
+from hcl2.template import map_literal_spans, resolve_escaped_markers
 from hcl2.utils import (
     HEREDOC_PATTERN,
     HEREDOC_TRIM_PATTERN,
@@ -60,14 +65,39 @@ def _strip_closing_marker_indent(text: str) -> str:
     return re.sub(r"[^\S\n\x1c-\x1f]*\Z", "", text)
 
 
+def _resolve_literal(text: str) -> str:
+    """Resolve a literal stretch of quoted source into the characters it means."""
+    return process_escape_sequences(text.replace("$${", "${").replace("%%{", "%{"))
+
+
+def _escape_for_quoted_source(text: str) -> str:
+    r"""Escape literal text so it can sit inside a quoted string.
+
+    A carriage return is escaped alongside the newline: raw, it would break the
+    quoted string it is being written into. OpenTofu rejects `"a<CR>b"` with
+    "No closing marker was found for the string".
+    """
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "\\r").replace("\n", "\\n")
+
+
 class InterpolationRule(LarkRule):
     """Rule for ${expression} interpolation within strings."""
 
     _children_layout: Tuple[
         INTERP_START,
+        Optional[STRIP_MARKER],
         ExpressionRule,
+        Optional[STRIP_MARKER],
         RBRACE,
     ]
+
+    def __init__(self, children, meta: Optional[Meta] = None):
+        # `${~ ...}` and `${... ~}` strip the whitespace beside the
+        # interpolation, exactly as they do beside a directive: OpenTofu
+        # evaluates `"a ${~ "b"} c"` to `ab c`. A missing marker is a None
+        # placeholder, so the expression keeps one index either way.
+        _insert_strip_optionals(children, [1, 3])
+        super().__init__(children, meta)
 
     @staticmethod
     def lark_name() -> str:
@@ -77,12 +107,25 @@ class InterpolationRule(LarkRule):
     @property
     def expression(self):
         """Return the interpolated expression."""
-        return self.children[1]
+        return self.children[2]
+
+    @property
+    def strip_open(self) -> bool:
+        """Whether a strip marker follows `${`."""
+        return self.children[1] is not None
+
+    @property
+    def strip_close(self) -> bool:
+        """Whether a strip marker precedes the closing `}`."""
+        return self.children[3] is not None
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
-        """Serialize to ${expression} string."""
+        """Serialize to `${expression}`, spelling any strip marker as a directive does."""
         inner = context.replace(inside_dollar_string=True)
-        return to_dollar_string(self.expression.serialize(options, inner))
+        expression = self.expression.serialize(options, inner)
+        prefix = "~ " if self.strip_open else ""
+        suffix = " ~" if self.strip_close else ""
+        return to_dollar_string(f"{prefix}{expression}{suffix}")
 
 
 class StringPartRule(LarkRule):
@@ -145,16 +188,33 @@ class StringRule(LarkRule):
 
     @staticmethod
     def _serialize_part_as_value(part, options, context) -> str:
-        """Serialize one part, resolving escapes in literal text only.
+        """Serialize one part into what the reader sees, by its terminal.
 
-        Interpolations and escaped interpolation/directive markers are passed
-        through untouched: their text is expression source, not literal
-        content, so an escape inside them is not this string's to resolve.
+        Literal text has its escapes resolved. An interpolation is passed
+        through untouched: its text is expression source, not literal content,
+        so an escape inside it is not this string's to resolve.
+
+        `$${` and `%%{` are neither. They are escapes for a literal `${` and
+        `%{`, so the value carries the single sigil -- `"$${esc}"` is the six
+        characters `${esc}` to Terraform, not seven.
         """
         serialized = part.serialize(options, context)
-        if part.content.lark_name() == "STRING_CHARS":
+        terminal = part.content.lark_name()
+        if terminal == "STRING_CHARS":
             return process_escape_sequences(serialized)
-        return serialized
+        if terminal in ("ESCAPED_INTERPOLATION", "ESCAPED_DIRECTIVE"):
+            # The token runs from the doubled sigil to the next `}`, and all
+            # of it is literal text: OpenTofu evaluates `"$${a\tb}"` to
+            # `${a<TAB>b}`, so the escapes after the sigil resolve too.
+            return process_escape_sequences(serialized[1:])
+        # Anything else is a nested template rule -- a directive and everything
+        # it encloses arrive as one part, so a marker written between `%{ if }`
+        # and `%{ endif }` never reaches the branch above and stayed doubled,
+        # while the same content in a heredoc resolved. The literal stretches
+        # are resolved like any other literal text -- markers and escapes both:
+        # OpenTofu evaluates `"%{ if true }$${z}\t%{ endif }"` to `${z}<TAB>`.
+        # The directives themselves are expression source and left alone.
+        return map_literal_spans(serialized, _resolve_literal)
 
 
 class HeredocTemplateRule(LarkRule):
@@ -185,19 +245,17 @@ class HeredocTemplateRule(LarkRule):
                 raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
             heredoc = _strip_closing_marker_indent(match.group(2))
             if options.strip_string_quotes and not context.inside_dollar_string:
-                # The caller asked for the value, so hand back the body as-is:
-                # real newlines, no escaping. The escaping below exists only to
-                # build the quoted-string *source* form returned otherwise.
+                # The caller asked for the value: real newlines, no escaping.
+                # `$${` and `%%{` are resolved, being escapes for a literal
+                # `${` and `%{` rather than characters of the value.
                 # Inside an expression the heredoc is part of that source
                 # (`upper(<<E ...)` must stay `upper("x")`), as in `StringRule`.
-                return heredoc
-            # A carriage return is escaped alongside the newline: raw, it would
-            # break the quoted string it is being written into. OpenTofu rejects
-            # `"a<CR>b"` with "No closing marker was found for the string".
-            heredoc = (
-                heredoc.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "\\r").replace("\n", "\\n")
-            )
-            return f'"{heredoc}"'
+                return resolve_escaped_markers(heredoc, heredoc=True)
+            # Only the literal spans are escaped. Inside `${...}` the text is
+            # expression source, and escaping a quote there rewrites someone
+            # else's code: `${upper("a")}` would become `${upper(\\"a\\")}`,
+            # which OpenTofu rejects outright.
+            return '"' + map_literal_spans(heredoc, _escape_for_quoted_source, heredoc=True) + '"'
 
         if context.inside_dollar_string:
             # An argument or operand is expression source, so the heredoc goes
@@ -233,13 +291,12 @@ class HeredocTrimTemplateRule(HeredocTemplateRule):
             match = HEREDOC_TRIM_PATTERN.match(heredoc)
             if not match:
                 raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
-            lines = self._dedent(_strip_closing_marker_indent(match.group(2)))
+            body = "\n".join(self._dedent(_strip_closing_marker_indent(match.group(2))))
             if options.strip_string_quotes and not context.inside_dollar_string:
                 # The caller asked for the value: real newlines, no escaping.
                 # Inside an expression it is source, as in `HeredocTemplateRule`.
-                return "\n".join(lines)
-            escaped = [line.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "\\r") for line in lines]
-            return '"' + "\\n".join(escaped) + '"'
+                return resolve_escaped_markers(body, heredoc=True)
+            return '"' + map_literal_spans(body, _escape_for_quoted_source, heredoc=True) + '"'
 
         if context.inside_dollar_string:
             # Expression source; see `HeredocTemplateRule.serialize`.

@@ -27,7 +27,6 @@ requires-python = ">=3.10"
 
 dependencies = [
     "lark~=1.1",
-    "regex>=2024.4.16"
 ]
 dynamic = ["version"]
 
