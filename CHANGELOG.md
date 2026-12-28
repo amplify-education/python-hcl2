@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - With `force_operation_parentheses`, a negative number nested in an operation is parenthesised
   whatever its length: `2 * -42` and `2 * -4.5` now give `2 * (-42)` and `2 * (-4.5)`, as `2 * -4`
   already did. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- A heredoc written as a function argument or an operand now loads as the heredoc itself:
+  `upper(<<EOF\nfoo\nEOF\n)` gives `${upper(<<EOF\nfoo\nEOF\n)}` rather than
+  `${upper("<<EOF\nfoo\nEOF")}`, which `dumps` wrote as a multi-line quoted string that Terraform
+  rejects. **This changes the default output** for any document with a heredoc inside an expression;
+  a heredoc that is a whole attribute value is unchanged. Thanks, @livingstaccato
+  ([#338](https://github.com/amplify-education/python-hcl2/issues/338))
 - With `force_operation_parentheses`, a negative number that is not an operand stays a number: a
   standalone `-4`, a list element or an object value loads as `-4`, as it does without the option,
   instead of `"${-4}"`. Only an operand, as in `2 * (-4)`, is parenthesised.
@@ -47,6 +53,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   an inline `#` or `//` comment and the indentation of the line after a `#` or `//` comment:
   `foo = "bar" # Foo` came back as `foo = "bar"# Foo` and the next line lost its indentation.
   ([#278](https://github.com/amplify-education/python-hcl2/issues/278))
+- `dumps` writes a heredoc inside a list or an object (`<<` and `<<-`) so that it ends its own line:
+  it wrote `EOF,`, which closes nothing, so the output did not parse here or in
+  Terraform. Inside an object the line break is the separator, since Terraform rejects a comma at
+  the start of a line there. Thanks, @livingstaccato
+  ([#338](https://github.com/amplify-education/python-hcl2/issues/338))
 
 ## \[8.3.0\] - 2026-12-16
 

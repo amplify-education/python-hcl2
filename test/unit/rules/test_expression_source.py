@@ -157,22 +157,17 @@ class TestTheOtherModesAreUntouched(TestCase):
             loads("a = upper(<<E\nx\nE\n)\n", serialization_options=SOURCE)["a"], '${upper("x\\n")}'
         )
 
-    def test_default_options_keep_the_heredoc_as_quoted_source(self):
-        r"""The default still quotes the heredoc's own text, markers and all.
+    def test_default_options_keep_the_heredoc_as_written(self):
+        r"""The default hands an argument heredoc back as heredoc source.
 
-        That form is not valid HCL -- Terraform rejects a quoted string split
-        over lines with "Invalid multi-line string", and a heredoc is a legal
-        argument as itself. Changing it needs the emitting side to give a
-        heredoc its own line first, which is #338; until then this asserts what
-        the default does rather than what it should, so the two fixes here stay
-        confined to the value form.
+        Quoting its own text made a multi-line string, which Terraform rejects
+        with "Invalid multi-line string". The heredoc keeps the newline after
+        its closing marker, so the `)` that follows starts the next line.
         """
-        self.assertEqual(loads("a = upper(<<E\nx\nE\n)\n")["a"], '${upper("<<E\nx\nE")}')
+        self.assertEqual(loads("a = upper(<<E\nx\nE\n)\n")["a"], "${upper(<<E\nx\nE\n)}")
 
     def test_the_default_dict_still_round_trips(self):
-        # `dumps` has to read back whatever `loads` produced. Emitting the
-        # heredoc unquoted here breaks this, which is why that belongs with
-        # #338 rather than in this change.
+        # `dumps` has to read back whatever `loads` produced.
         for source in self.HEREDOC_IN_EXPRESSION:
             with self.subTest(source=source):
                 written = dumps(loads(source, serialization_options=DEFAULT))
