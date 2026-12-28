@@ -19,7 +19,7 @@ from unittest import TestCase
 from hcl2.api import dumps, loads
 from hcl2.deserializer import DeserializerOptions
 from hcl2.rules.strings import _escape_for_quoted_source
-from hcl2.template import INTERPOLATION, LITERAL, split_template
+from hcl2.template import INTERPOLATION, LITERAL, has_quoted_spelling, split_template
 from hcl2.utils import SerializationOptions, process_escape_sequences
 
 FLAT = SerializationOptions(preserve_heredocs=False)
@@ -482,3 +482,34 @@ class TestAnInterpolationCanStripWhitespace(TestCase):
     def test_a_heredoc_with_one_still_round_trips(self):
         source = 'x = <<EOF\na\n${~ "b"}\nEOF\n'
         self.assertEqual(dumps(loads(source)), source)
+
+
+class TestHasQuotedSpelling(TestCase):
+    def _check(self, body):
+        return has_quoted_spelling(split_template(body, heredoc=True))
+
+    def test_one_line_spans_have_one(self):
+        for body in (
+            "plain\n",
+            "a ${b} c\n",
+            '${upper("v${"x"}w")}\n',
+            "${1 /* } */ + 2}\n",
+            "literal ~} text\n",
+        ):
+            with self.subTest(body=body):
+                self.assertTrue(self._check(body))
+
+    def test_a_span_across_a_line_has_none(self):
+        for body in ("${\n  1 + 2\n}\n", "${a # comment\n}\n", "${a\r\n}\n"):
+            with self.subTest(body=body):
+                self.assertFalse(self._check(body))
+
+    def test_a_strip_marker_has_none(self):
+        for body in (
+            "a ${~ b}\n",
+            "a ${b ~}\n",
+            "%{~ if a }x%{ endif }\n",
+            "%{ for s in l ~}\n${s}\n%{ endfor }\n",
+        ):
+            with self.subTest(body=body):
+                self.assertFalse(self._check(body))
