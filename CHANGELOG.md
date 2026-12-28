@@ -83,6 +83,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   does. It wrote a multi-line quoted string that neither Terraform nor this library could read back.
   A `<<-` heredoc's margin no longer counts lines that begin inside a `${...}`. Thanks,
   @livingstaccato ([#347](https://github.com/amplify-education/python-hcl2/issues/347))
+- `hq` respects quoted strings and nested parentheses when splitting paths, `select()` brackets,
+  pipelines and `{...}` fields: `resource[select(.name == "a)]b")]` and `a..b[select(.c == "x].y")]`
+  no longer split inside the string, `"x.[]y"` is no longer rewritten to `"x[*]y"`, and a string
+  ending in an escaped backslash no longer swallows the `|` after it. Thanks, @deadmigisnow
+  ([#386](https://github.com/amplify-education/python-hcl2/pull/386))
 
 ## \[8.3.0\] - 2026-12-16
 

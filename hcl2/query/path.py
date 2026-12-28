@@ -40,7 +40,7 @@ def parse_path(path_str: str) -> List[PathSegment]:  # pylint: disable=too-many-
         raise QuerySyntaxError("Empty path")
 
     # jq compat: .[] is an alias for [*]
-    path_str = path_str.replace(".[]", "[*]")
+    path_str = _normalize_jq_iterate(path_str)
 
     segments: List[PathSegment] = []
     parts = _split_path(path_str)
@@ -109,18 +109,71 @@ def parse_path(path_str: str) -> List[PathSegment]:  # pylint: disable=too-many-
     return segments
 
 
-# pylint: disable-next=too-many-statements
+def _skip_quoted_string(text: str, start: int) -> int:
+    """Return the index immediately after the double-quoted string at *start*."""
+    i = start + 1
+    while i < len(text):
+        if text[i] == "\\" and i + 1 < len(text):
+            i += 2
+            continue
+        if text[i] == '"':
+            return i + 1
+        i += 1
+    return len(text)
+
+
+def _normalize_jq_iterate(path_str: str) -> str:
+    """Replace jq-style ``.[]`` with ``[*]`` outside quoted strings."""
+    if '"' not in path_str:
+        return path_str.replace(".[]", "[*]")
+    out: List[str] = []
+    i = 0
+    while i < len(path_str):
+        if path_str[i] == '"':
+            end = _skip_quoted_string(path_str, i)
+            out.append(path_str[i:end])
+            i = end
+        elif path_str.startswith(".[]", i):
+            out.append("[*]")
+            i += 3
+        else:
+            out.append(path_str[i])
+            i += 1
+    return "".join(out)
+
+
+def _find_matching_paren(text: str, start: int) -> int:
+    """Return the index of the ')' closing an open '(' before *start*, or -1."""
+    paren_depth = 1
+    i = start
+    while i < len(text):
+        char = text[i]
+        if char == '"':
+            i = _skip_quoted_string(text, i)
+            continue
+        if char == "(":
+            paren_depth += 1
+        elif char == ")":
+            paren_depth -= 1
+            if paren_depth == 0:
+                return i
+        i += 1
+    return -1
+
+
 def _split_path(path_str: str) -> List[Tuple[bool, str]]:
     """Split a path string into (is_recursive, segment_text) pairs.
 
     Handles both single dots (normal) and double dots (recursive descent).
-    Bracket-aware: dots inside ``[...]`` are not treated as separators.
+    Bracket-, paren-, and quote-aware: dots inside ``[...]``, ``(...)``,
+    or ``"..."`` are not treated as separators.
     """
     result: List[Tuple[bool, str]] = []
     i = 0
     current: List[str] = []
     bracket_depth = 0
     paren_depth = 0
+    pending_recursive = False
 
     while i < len(path_str):
         char = path_str[i]
@@ -142,52 +195,27 @@ def _split_path(path_str: str) -> List[Tuple[bool, str]]:
             current.append(char)
             i += 1
         elif char == '"':
-            # Consume entire quoted string, respecting escaped quotes
-            current.append(char)
-            i += 1
-            while i < len(path_str) and path_str[i] != '"':
-                if path_str[i] == "\\" and i + 1 < len(path_str):
-                    current.append(path_str[i])
-                    i += 1
-                current.append(path_str[i])
-                i += 1
-            if i < len(path_str):
-                current.append(path_str[i])
-                i += 1
+            end = _skip_quoted_string(path_str, i)
+            current.append(path_str[i:end])
+            i = end
         elif char == "." and current and path_str[i + 1 : i + 2] == "[" and not bracket_depth + paren_depth:
             # jq-style ".[...]": the dot only introduces the bracket, so it is not a separator
             i += 1
         elif char == "." and bracket_depth == 0 and paren_depth == 0:
-            # Emit current segment if any
             if current:
-                result.append((False, "".join(current)))
+                result.append((pending_recursive, "".join(current)))
                 current = []
+                pending_recursive = False
+            elif pending_recursive:
+                raise QuerySyntaxError(f"Expected segment after '..': {path_str!r}")
             elif not result:
                 raise QuerySyntaxError(f"Path cannot start with '.': {path_str!r}")
 
-            # Check for ".." (recursive descent)
             if i + 1 < len(path_str) and path_str[i + 1] == ".":
                 i += 2  # skip both dots
-                # Collect the next segment (respecting brackets)
-                next_seg: List[str] = []
-                bracket_depth = 0
-                while i < len(path_str):
-                    char = path_str[i]
-                    if char == "[":
-                        bracket_depth += 1
-                    elif char == "]":
-                        bracket_depth -= 1
-                    elif char == "." and next_seg and path_str[i + 1 : i + 2] == "[" and bracket_depth == 0:
-                        # jq-style ".[...]" after "..", as in the main loop above
-                        i += 1
-                        continue
-                    elif char == "." and bracket_depth == 0:
-                        break
-                    next_seg.append(char)
-                    i += 1
-                if not next_seg:
+                pending_recursive = True
+                if i >= len(path_str) or path_str[i] == ".":
                     raise QuerySyntaxError(f"Expected segment after '..': {path_str!r}")
-                result.append((True, "".join(next_seg)))
             else:
                 i += 1  # skip single dot
         else:
@@ -195,7 +223,9 @@ def _split_path(path_str: str) -> List[Tuple[bool, str]]:
             i += 1
 
     if current:
-        result.append((False, "".join(current)))
+        result.append((pending_recursive, "".join(current)))
+    elif pending_recursive:
+        raise QuerySyntaxError(f"Expected segment after '..': {path_str!r}")
 
     if not result:
         raise QuerySyntaxError(f"Empty path: {path_str!r}")
@@ -229,11 +259,11 @@ def _extract_select(part: str) -> Optional[tuple]:  # pylint: disable=too-many-l
 
     # Find matching )] for select(...), allowing optional trailing [*] or [N]
     inner_start = idx + len(select_marker)
-    close_idx = part.find(")]", inner_start)
-    if close_idx == -1:
+    close_paren = _find_matching_paren(part, inner_start)
+    if close_paren == -1 or close_paren + 1 >= len(part) or part[close_paren + 1] != "]":
         raise QuerySyntaxError(f"Expected )] at end of select bracket in: {part!r}")
-    inner = part[inner_start:close_idx]
-    tail = part[close_idx + 2 :]  # text after ")]"
+    inner = part[inner_start:close_paren]
+    tail = part[close_paren + 2 :]  # text after ")]"
 
     from hcl2.query.predicate import parse_predicate
 
