@@ -239,11 +239,27 @@ class TestCommentSerialization(TestCase):
             "x = 1 # c\n  + 2\n",
             "x = a # c\n  ? b : d\n",
             "a {\n  b = 1 /* c */\n  d = 2\n}\n",
+            "a {\n  b = 1 # c\n\n\n  d = 2\n}\n",
+            "x = { # c\n  k = 1\n}\n",
+            "x = [ # c\n  1,\n]\n",
         ]
         for hcl_text in cases:
             with self.subTest(hcl_text=hcl_text):
                 actual = _direct_reconstruct(hcl_text)
                 self.assertMultiLineEqual(actual, hcl_text)
+
+    def test_direct_reconstruct_comments_in_nested_contexts(self):
+        """Comments after opening braces, in lists, objects and call arguments keep their spacing."""
+        hcl_text = (SPECIAL_DIR / "comments_inline.tf").read_text()
+        actual = _direct_reconstruct(hcl_text)
+        self.assertMultiLineEqual(actual, hcl_text)
+
+    def test_comments_do_not_change_values(self):
+        """Without comments, the values survive HCL -> JSON -> HCL -> JSON unchanged."""
+        options = SerializationOptions(with_comments=False)
+        serialized = _parse_and_serialize((SPECIAL_DIR / "comments_inline.tf").read_text(), options=options)
+        reconstructed = _deserialize_and_reconstruct(serialized)
+        self.assertEqual(_parse_and_serialize(reconstructed, options=options), serialized)
 
 
 class TestHeredocs(TestCase):

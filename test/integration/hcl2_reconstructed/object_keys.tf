@@ -7,5 +7,6 @@ bar = {
   "prefix_${var.account}:${var.user}_suffix" = 5,
   1 + 1                                      = "two",
   (2 + 2)                                    = "four",
+  -20                                        = "negative",
   format("key_%s", var.name)                 = "dynamic",
 }
