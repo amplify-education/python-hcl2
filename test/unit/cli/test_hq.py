@@ -99,6 +99,16 @@ class TestDispatchQuery(TestCase):
         results = _dispatch_query('module.[select(.source | contains("docker_application"))]', False, doc)
         self.assertEqual([r.name_labels for r in results], [["app"]])
 
+    def test_select_attribute_value_on_label_segment(self):
+        """The `test()` example in docs/04_hq.md filters by the attribute's value."""
+        doc = self._make_doc(
+            'resource "aws_instance" "a" {\n  ami = "ami-123"\n}\n'
+            'resource "aws_instance" "b" {\n  ami = "foo"\n}\n'
+            'resource "aws_s3" "c" {\n  ami = "ami-456"\n}\n'
+        )
+        results = _dispatch_query('resource.aws_instance~[select(.ami | test("^ami-[0-9]+"))]', False, doc)
+        self.assertEqual([r.name_labels for r in results], [["aws_instance", "a"]])
+
     def test_pipe_with_length(self):
         doc = self._make_doc("x = [1, 2, 3]\n")
         results = _dispatch_query("x | length", False, doc)

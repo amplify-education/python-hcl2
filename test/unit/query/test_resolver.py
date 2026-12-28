@@ -312,6 +312,20 @@ class TestSkipLabels(TestCase):
             results = resolve_path(doc, parse_path(query))
             self.assertEqual([r.name_labels for r in results], [["aws_instance", "a"]], query)
 
+    def test_select_and_skip_on_wildcard_label_segment(self):
+        doc = DocumentView.parse(
+            'resource "aws_instance" "a" {\n  tags = {}\n}\n'
+            'resource "aws_instance" "b" {}\n'
+            'resource "aws_s3" "c" {\n  tags = {}\n}\n'
+        )
+        for query in ("resource.*[select(.tags)]", "resource.*~[select(.tags)]"):
+            results = resolve_path(doc, parse_path(query))
+            self.assertEqual(
+                [r.name_labels for r in results], [["aws_instance", "a"], ["aws_s3", "c"]], query
+            )
+        results = resolve_path(doc, parse_path("resource.*~.tags"))
+        self.assertEqual([r.name for r in results], ["tags", "tags"])
+
     def test_skip_labels_delegates_to_body(self):
         doc = DocumentView.parse('resource "aws" "main" {\n  tags = {}\n}\n')
         # Without ~ : need to consume labels
