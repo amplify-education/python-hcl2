@@ -354,12 +354,13 @@ class TestSpaceAroundComma(TestCase):
 
 
 class TestSpaceAroundForKeywords(TestCase):
-    def test_space_before_for(self):
-        r = _r()
-        r._last_was_space = False
-        r._last_token_name = "LSQB"
-        token = Token("FOR", "for")
-        self.assertTrue(r._should_add_space_before(token))
+    def test_no_space_between_opening_bracket_and_for(self):
+        for opening in ("LSQB", "LBRACE"):
+            with self.subTest(opening=opening):
+                r = _r()
+                r._last_was_space = False
+                r._last_token_name = opening
+                self.assertFalse(r._should_add_space_before(Token("FOR", "for")))
 
     def test_space_before_in(self):
         r = _r()

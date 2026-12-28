@@ -1,7 +1,6 @@
 """Serialization options, context tracking, and string utility helpers."""
 
 import re
-from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Optional, Tuple
 
@@ -20,7 +19,9 @@ class SerializationOptions:
 
     # Include __comments__ and __inline_comments__ keys in the output.
     with_comments: bool = True
-    # Add __start_line__ and __end_line__ metadata to each block/attribute.
+    # Add __start_line__ and __end_line__ metadata to each block. Attributes get
+    # none: an attribute serializes to its own {name: value} pair, which has
+    # nowhere to hang the keys without changing the shape of the value.
     with_meta: bool = False
     # Serialize nested objects as inline HCL strings (e.g. "${{key = value}}")
     # instead of Python dicts.
@@ -120,9 +121,15 @@ def process_escape_sequences(value: str) -> str:
     return "".join(parts)
 
 
-@dataclass
+@dataclass(frozen=True)
 class SerializationContext:
-    """Mutable state tracked during serialization traversal."""
+    """Immutable state tracked during serialization traversal.
+
+    Rules descend by passing `replace(...)` to children instead of mutating.
+    Immutability is what makes the `context=SerializationContext()` default
+    shared by every `serialize()` signature, and a caller-supplied context,
+    safe across threads -- keep it frozen and keep every field immutable.
+    """
 
     inside_dollar_string: bool = False
     inside_parentheses: bool = False
@@ -130,21 +137,6 @@ class SerializationContext:
     def replace(self, **kwargs) -> "SerializationContext":
         """Return a new context with the given fields overridden."""
         return replace(self, **kwargs)
-
-    @contextmanager
-    def modify(self, **kwargs):
-        """Context manager that temporarily mutates fields, restoring on exit."""
-        original_values = {key: getattr(self, key) for key in kwargs}
-
-        for key, value in kwargs.items():
-            setattr(self, key, value)
-
-        try:
-            yield
-        finally:
-            # Restore original values
-            for key, value in original_values.items():
-                setattr(self, key, value)
 
 
 def is_dollar_string(value: str) -> bool:

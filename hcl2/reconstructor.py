@@ -85,6 +85,20 @@ class HCLReconstructor:
         if isinstance(current_node, Token):
             token_type = current_node.type
 
+            # Space before a comment that follows code on the same line.
+            # The lexer drops the whitespace in front of it.
+            if token_type == "NL_OR_COMMENT":
+                comment = str(current_node)
+                if comment.startswith(("#", "//")):
+                    return True
+                # Keep "(/* a */" and "[/* a */" as written.
+                if comment.startswith("/*") and self._last_token_name not in (
+                    tokens.LPAR.lark_name(),
+                    tokens.LSQB.lark_name(),
+                    tokens.LBRACE.lark_name(),
+                ):
+                    return True
+
             # Space before '{' in blocks
             if token_type == tokens.LBRACE.lark_name() and parent_rule_name == BlockRule.lark_name():
                 return True
@@ -145,6 +159,12 @@ class HCLReconstructor:
                 # Space after COMMA in for directives
                 if self._last_token_name == tokens.COMMA.lark_name():
                     return True
+                return False
+
+            if token_type == tokens.FOR.lark_name() and self._last_token_name in (
+                tokens.LSQB.lark_name(),
+                tokens.LBRACE.lark_name(),
+            ):
                 return False
 
             if token_type in [

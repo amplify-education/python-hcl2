@@ -20,6 +20,9 @@
         -4,
         -5
       ],
+      "int_for_tuple": "${[for x in var.items : 1]}",
+      "int_for_filtered": "${length([for u in var.users : 1 if u.enabled])}",
+      "int_for_object": "${{for k, v in var.items : k => -2}}",
       "int_object": {
         "positive": 7,
         "negative": -7,
