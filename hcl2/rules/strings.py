@@ -21,7 +21,7 @@ from hcl2.rules.tokens import (
     STRIP_MARKER,
     TEMPLATE_STRING,
 )
-from hcl2.template import INTERPOLATION, LITERAL, map_literal_spans, split_template
+from hcl2.template import INTERPOLATION, LITERAL, has_quoted_spelling, map_literal_spans, split_template
 from hcl2.utils import (
     HEREDOC_PATTERN,
     HEREDOC_TRIM_PATTERN,
@@ -131,34 +131,6 @@ def _body_spans(body: str, dedent: bool) -> List[Tuple[str, str]]:
     return dedented
 
 
-def _has_quoted_spelling(spans: List[Tuple[str, str]]) -> bool:
-    """Whether a heredoc of these *spans* can be written as a quoted string.
-
-    Not when a `${...}` or `%{...}` runs across a line. The newlines inside
-    the span are expression source, where OpenTofu rejects an escaped one --
-    "This character is not used within the language" -- and a raw one makes
-    the quoted string span lines, which it rejects as well.
-
-    Nor when a span carries a `~` strip marker. A heredoc body is lexed one
-    line at a time, so a marker strips no further than its own line; in a
-    quoted string the same whitespace runs on through the newline into the
-    next line's indent. OpenTofu evaluates
-    `<<EOF\nitems:\n%{ for s in ["a", "b"] ~}\n  - ${s}\n%{ endfor ~}\nEOF` to
-    `items:\n  - a\n  - b\n` and its flattened form to `items:\n- a\n- b\n`.
-    That changes the value only where the stripped run crosses a line, but a
-    marker inside `${...}` is not something the quoted form reads back at all,
-    so any marker declines.
-    """
-    for kind, chunk in spans:
-        if kind != INTERPOLATION:
-            continue
-        if "\n" in chunk or "\r" in chunk:
-            return False
-        if chunk.startswith(("${~", "%{~")) or chunk.endswith("~}"):
-            return False
-    return True
-
-
 def _escape_for_quoted_source(text: str) -> str:
     r"""Escape literal text so it can sit inside a quoted string.
 
@@ -210,8 +182,8 @@ class InterpolationRule(LarkRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to `${expression}`, spelling any strip marker as a directive does."""
-        with context.modify(inside_dollar_string=True):
-            expression = self.expression.serialize(options, context)
+        inner = context.replace(inside_dollar_string=True)
+        expression = self.expression.serialize(options, inner)
         prefix = "~ " if self.strip_open else ""
         suffix = " ~" if self.strip_close else ""
         return to_dollar_string(f"{prefix}{expression}{suffix}")
@@ -331,10 +303,7 @@ class HeredocTemplateRule(LarkRule):
         heredoc = self.heredoc.serialize(options, context)
 
         if options.preserve_heredocs:
-            result = heredoc.rstrip(self._trim_chars)
-            if options.strip_string_quotes:
-                return result
-            return f'"{result}"'
+            return self._as_written(heredoc, options, context)
 
         match = self._pattern.match(heredoc)
         if not match:
@@ -343,30 +312,41 @@ class HeredocTemplateRule(LarkRule):
         # whether a quoted spelling exists, and which stretches to escape.
         spans = _body_spans(_strip_closing_marker_indent(match.group(2)), self._dedents)
 
-        if options.strip_string_quotes:
+        if options.strip_string_quotes and not context.inside_dollar_string:
             # The caller asked for the value: real newlines, no escaping.
             # `$${` and `%%{` are resolved, being escapes for a literal
             # `${` and `%{` rather than characters of the value.
+            # Inside an expression the heredoc is part of that source
+            # (`upper(<<E ...)` must stay `upper("x")`), as in `StringRule`.
             return "".join(
                 chunk.replace("$${", "${").replace("%%{", "%{") if kind == LITERAL else chunk
                 for kind, chunk in spans
             )
 
-        if not _has_quoted_spelling(spans):
-            if context.inside_dollar_string:
-                # An argument is expression source, so the heredoc goes back as
-                # written. Its token carries the newline after the closing
-                # marker, which the `)` that follows needs to start its line.
-                return heredoc
+        if not has_quoted_spelling(spans):
             # Handed back as written -- the same form `preserve_heredocs=True`
             # produces, which reads back as this heredoc.
-            return f'"{heredoc.rstrip(self._trim_chars)}"'
+            return self._as_written(heredoc, options, context)
 
         # Only the literal spans are escaped. Inside `${...}` the text is
         # expression source, and escaping a quote there rewrites someone
         # else's code: `${upper("a")}` would become `${upper(\\"a\\")}`,
         # which OpenTofu rejects outright.
         return '"' + "".join(_escape_for_quoted_source(c) if k == LITERAL else c for k, c in spans) + '"'
+
+    def _as_written(self, heredoc: str, options: SerializationOptions, context: SerializationContext) -> str:
+        """Return the heredoc as written, quoted unless it is expression source."""
+        if context.inside_dollar_string:
+            # An argument or operand is expression source, so the heredoc goes
+            # back as written. It keeps the newline after its closing marker:
+            # the token that follows has to start the next line, and
+            # `upper(<<EOF\nfoo\nEOF)` does not parse. Quoting it instead made a
+            # multi-line string, which OpenTofu rejects (#338).
+            return heredoc
+        result = heredoc.rstrip(self._trim_chars)
+        if options.strip_string_quotes:
+            return result
+        return f'"{result}"'
 
 
 class HeredocTrimTemplateRule(HeredocTemplateRule):
@@ -407,23 +387,13 @@ class TemplateStringRule(LarkRule):
         """Return the raw token value including escaped quotes."""
         return str(self._children[0].value)
 
-    @property
-    def inner_value(self) -> str:
-        """Return the string content without the escaped quote delimiters."""
-        raw = self.raw_value
-        # Strip leading \" and trailing \"
-        if raw.startswith('\\"') and raw.endswith('\\"'):
-            return raw[2:-2]
-        return raw
-
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize preserving escaped-quote delimiters for round-trip fidelity.
 
         Inside template directive expressions, strings are delimited by \\"
         rather than plain ". We preserve these as \\" in serialized form so
-        the deserializer can reconstruct them correctly.
+        the deserializer can reconstruct them correctly. The rule only appears
+        inside a directive, which is expression source, so the delimiters stay
+        even with `strip_string_quotes`.
         """
-        raw = self.raw_value
-        if options.strip_string_quotes:
-            return self.inner_value
-        return raw
+        return self.raw_value

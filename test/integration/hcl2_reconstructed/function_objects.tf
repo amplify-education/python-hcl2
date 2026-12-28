@@ -22,3 +22,22 @@ variable "multi_arg" {
     c = 3
   })
 }
+
+
+variable "operations" {
+  default = merge({
+    conditional = var.a ? 1 : 2,
+    binary      = var.a && var.b,
+    unary       = !var.a,
+    nested      = {
+      d = 1
+    }
+  }, var.c)
+}
+
+
+variable "encoded" {
+  default = jsonencode({
+    equal = var.env == "prod"
+  })
+}

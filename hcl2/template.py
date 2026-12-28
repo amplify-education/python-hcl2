@@ -16,7 +16,7 @@ answered separately: a splitter run before escapes are resolved would see the
 `${` inside `$${` and open an interpolation that is not there.
 """
 
-from typing import Callable, Iterator, Tuple
+from typing import Callable, Iterable, Iterator, Tuple
 
 LITERAL = "literal"
 INTERPOLATION = "interpolation"
@@ -202,3 +202,20 @@ def map_literal_spans(text: str, transform: Callable[[str], str], heredoc: bool 
     return "".join(
         transform(chunk) if kind == LITERAL else chunk for kind, chunk in split_template(text, heredoc)
     )
+
+
+def has_quoted_spelling(spans: Iterable[Tuple[str, str]]) -> bool:
+    """Whether a heredoc body split into *spans* can be written as a quoted string.
+
+    Not when a `${...}` or `%{...}` runs across a line: the newlines inside it
+    are expression source, which OpenTofu rejects both escaped and raw. Nor
+    when one carries a `~` strip marker: a heredoc is lexed a line at a time,
+    so the marker strips only to the end of its line, where in a quoted string
+    it strips on through the newline and changes the value.
+    """
+    for kind, chunk in spans:
+        if kind != INTERPOLATION:
+            continue
+        if "\n" in chunk or "\r" in chunk or chunk.startswith(("${~", "%{~")) or chunk.endswith("~}"):
+            return False
+    return True

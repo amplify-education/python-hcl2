@@ -41,21 +41,24 @@ class ExpressionRule(InlineCommentMixIn, ABC):
         context=SerializationContext(),
     ) -> str:
         """Wrap value in parentheses if inside a nested expression."""
-        # do not wrap into parentheses if
-        #   1. already wrapped or
-        #   2. is top-level expression (unless explicitly wrapped)
+        if self._needs_parentheses(context):
+            return wrap_into_parentheses(value)
+        return value
+
+    def _needs_parentheses(self, context: SerializationContext) -> bool:
+        """Whether `force_operation_parentheses` wraps this operation.
+
+        Not when it is already wrapped, nor when it is a top-level expression.
+        """
         if context.inside_parentheses:
-            return value
+            return False
         # Look through ExprTermRule wrapper to determine if truly nested
         parent = getattr(self, "parent", None)
         if parent is None:
-            return value
+            return False
         if isinstance(parent, ExprTermRule):
-            if not isinstance(parent.parent, ExpressionRule):
-                return value
-        elif not isinstance(parent, ExpressionRule):
-            return value
-        return wrap_into_parentheses(value)
+            return isinstance(parent.parent, ExpressionRule)
+        return isinstance(parent, ExpressionRule)
 
 
 class ExprTermRule(ExpressionRule):
@@ -100,8 +103,14 @@ class ExprTermRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize, handling parenthesized expression wrapping."""
-        with context.modify(inside_parentheses=self.parentheses or context.inside_parentheses):
-            result = self.expression.serialize(options, context)
+        # The flag answers "did my immediate parent already wrap me" (not "is some
+        # ancestor parenthesised"), and what a parenthesised term wraps is
+        # expression source, so `(true)` does not come back as Python's `True`.
+        inner = context.replace(
+            inside_parentheses=self.parentheses,
+            inside_dollar_string=self.parentheses or context.inside_dollar_string,
+        )
+        result = self.expression.serialize(options, inner)
 
         if self.parentheses:
             result = wrap_into_parentheses(result)
@@ -152,12 +161,15 @@ class ConditionalRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to ternary expression string."""
-        with context.modify(inside_dollar_string=True):
-            result = (
-                f"{self.condition.serialize(options, context)} "
-                f"? {self.if_true.serialize(options, context)} "
-                f": {self.if_false.serialize(options, context)}"
-            )
+        # Nothing wraps an operand, so whatever wrapped this operation says
+        # nothing about them. The wrap check below reads the outer `context`,
+        # which describes this result.
+        inner = context.replace(inside_dollar_string=True, inside_parentheses=False)
+        result = (
+            f"{self.condition.serialize(options, inner)} "
+            f"? {self.if_true.serialize(options, inner)} "
+            f": {self.if_false.serialize(options, inner)}"
+        )
 
         if not context.inside_dollar_string:
             result = to_dollar_string(result)
@@ -266,10 +278,10 @@ class BinaryOpRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to 'lhs operator rhs' string."""
-        with context.modify(inside_dollar_string=True):
-            lhs = self.expr_term.serialize(options, context)
-            operator = str(self.binary_term.binary_operator.serialize(options, context)).strip()
-            rhs = self.binary_term.expr_term.serialize(options, context)
+        inner = context.replace(inside_dollar_string=True, inside_parentheses=False)
+        lhs = self.expr_term.serialize(options, inner)
+        operator = str(self.binary_term.binary_operator.serialize(options, inner)).strip()
+        rhs = self.binary_term.expr_term.serialize(options, inner)
 
         result = f"{lhs} {operator} {rhs}"
 
@@ -284,7 +296,7 @@ class BinaryOpRule(ExpressionRule):
 class UnaryOpRule(ExpressionRule):
     """Rule for unary operations (e.g. negation, logical not)."""
 
-    _children_layout: Tuple[LarkToken, ExprTermRule]
+    _children_layout: Tuple[LarkToken, Union[ExprTermRule, "UnaryOpRule"]]
 
     @staticmethod
     def lark_name() -> str:
@@ -303,19 +315,21 @@ class UnaryOpRule(ExpressionRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to 'operator operand' string."""
-        with context.modify(inside_dollar_string=True):
-            operator = self.operator.rstrip()
-            operand = self.expr_term.serialize(options, context)
-            result = f"{operator}{operand}"
+        inner = context.replace(inside_dollar_string=True, inside_parentheses=False)
+        operator = self.operator.rstrip()
+        operand = self.expr_term.serialize(options, inner)
+        result = f"{operator}{operand}"
 
         if not context.inside_dollar_string:
             # A negated numeric literal is a number, not an expression. The
             # lexer splits `-3` into MINUS and INT_LITERAL because MINUS is also
             # the binary operator (`1 -3` must stay a subtraction), so negative
-            # integers arrive here rather than as a single token. Recombining
-            # them keeps `-3` an int, matching `-3.5`, which FLOAT_LITERAL
-            # already matches whole.
-            negated = self._negate_numeric_literal(operator, operand, options)
+            # numbers arrive here rather than as a single token. Recombining
+            # them keeps `-3` an int and `-3.5` a float. A bare number cannot
+            # carry parentheses, so a negation that force_operation_parentheses
+            # would wrap keeps the expression form.
+            wrapped = options.force_operation_parentheses and self._needs_parentheses(context)
+            negated = None if wrapped else self._negate_numeric_literal(operator, operand)
             if negated is not None:
                 return negated
             result = to_dollar_string(result)
@@ -326,19 +340,15 @@ class UnaryOpRule(ExpressionRule):
         return result
 
     @staticmethod
-    def _negate_numeric_literal(
-        operator: str, operand: Any, options: SerializationOptions
-    ) -> Optional[Union[int, float]]:
+    def _negate_numeric_literal(operator: str, operand: Any) -> Optional[Union[int, float]]:
         """Return the negated value when this is `-` applied to a number.
 
         Returns None when the operation is anything else, so that the caller
         falls back to the `${...}` expression form: `-var.x` has no literal
         value, `!flag` is not arithmetic, and a scientific-notation operand
         serializes to a string when `preserve_scientific_notation` is set.
-        Parenthesised output is likewise left alone, since a bare number cannot
-        carry the parentheses that option asks for.
         """
-        if operator != "-" or options.force_operation_parentheses:
+        if operator != "-":
             return None
         if isinstance(operand, bool) or not isinstance(operand, (int, float)):
             return None

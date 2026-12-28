@@ -10,7 +10,7 @@ from hcl2.query.safe_eval import (
 
 class TestValidateExpression(TestCase):
     def test_simple_attribute(self):
-        validate_expression("x.foo")
+        validate_expression("x.name")
 
     def test_method_call(self):
         validate_expression("x.blocks('resource')")
@@ -105,8 +105,9 @@ class TestSafeEval(TestCase):
             safe_eval("open('/etc/passwd')", {})
 
     def test_max_depth(self):
-        # Build deeply nested attribute access
-        expr = "x" + ".a" * 25
+        # Build deeply nested attribute access (allowlisted attr so the depth
+        # guard is what trips, not the attribute allowlist)
+        expr = "x" + ".name" * 25
         with self.assertRaises(UnsafeExpressionError) as ctx:
             validate_expression(expr)
         self.assertIn("depth", str(ctx.exception))
@@ -129,11 +130,73 @@ class TestSafeEval(TestCase):
     def test_rejects_dunder_attribute(self):
         with self.assertRaises(UnsafeExpressionError) as ctx:
             validate_expression("x.__class__")
-        self.assertIn("dunder attribute", str(ctx.exception))
+        self.assertIn("__class__", str(ctx.exception))
 
     def test_rejects_dunder_chain(self):
         with self.assertRaises(UnsafeExpressionError):
             validate_expression("x.__class__.__subclasses__()")
+
+    def test_rejects_non_allowlisted_attribute(self):
+        # A plain attribute name not on the view/stdlib allowlist is rejected.
+        with self.assertRaises(UnsafeExpressionError) as ctx:
+            validate_expression("x.foo")
+        self.assertIn("foo", str(ctx.exception))
+
+    def test_rejects_frame_escape_chain(self):
+        # The reported sandbox escape: reach real builtins via a generator frame.
+        expr = 'x.raw.to_lark().iter_subtrees_topdown().gi_frame.f_globals["__builtins__"]'
+        with self.assertRaises(UnsafeExpressionError):
+            validate_expression(expr)
+
+    def test_rejects_frame_escape_chain_without_subscript(self):
+        # Same chain minus the trailing subscript, so the attribute allowlist
+        # (not the subscript guard) must be what rejects it.
+        expr = "x.raw.to_lark().iter_subtrees_topdown().gi_frame.f_globals"
+        with self.assertRaises(UnsafeExpressionError):
+            validate_expression(expr)
+
+    def test_rejects_str_format(self):
+        # str.format resolves {0.attr[key]} fields at runtime, below the AST, so
+        # 'format' must not be reachable at all.
+        with self.assertRaises(UnsafeExpressionError) as ctx:
+            validate_expression('"{0.__class__}".format(x)')
+        self.assertIn("format", str(ctx.exception))
+
+    def test_rejects_parse_and_parse_file(self):
+        # DocumentView.parse / parse_file build documents (parse_file reads disk);
+        # no expression needs them.
+        for attr in ("parse", "parse_file"):
+            with self.assertRaises(UnsafeExpressionError):
+                validate_expression(f"doc.{attr}")
+
+    def test_rejects_raw(self):
+        # 'raw' exposes the internal IR node — the start of the escape chain.
+        with self.assertRaises(UnsafeExpressionError):
+            validate_expression("x.raw")
+
+    def test_rejects_internal_attributes(self):
+        # Non-dunder internals that the old prefix filter missed.
+        for attr in ("gi_frame", "f_globals", "f_builtins", "cr_frame", "co_code", "to_lark"):
+            with self.assertRaises(UnsafeExpressionError):
+                validate_expression(f"x.{attr}")
+
+    def test_rejects_dunder_string_subscript(self):
+        # Dunder access via a string subscript must be blocked too.
+        with self.assertRaises(UnsafeExpressionError) as ctx:
+            validate_expression('x["__builtins__"]')
+        self.assertIn("__builtins__", str(ctx.exception))
+
+    def test_allows_legit_view_expressions(self):
+        # Representative legitimate hybrid/eval expressions still validate.
+        for expr in (
+            "_.name_labels",
+            '_.attribute("default").value',
+            "len(_.name_labels)",
+            'name_labels[0] + " = " + str(_.value)',
+            '"a".upper()',
+            '_.get("k")',
+        ):
+            validate_expression(expr)
 
     def test_rejects_getattr(self):
         with self.assertRaises(UnsafeExpressionError):
