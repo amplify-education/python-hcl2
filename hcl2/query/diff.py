@@ -39,7 +39,7 @@ def diff_dicts(left: Any, right: Any, path: str = "") -> List[DiffEntry]:
                 entries.append(DiffEntry(path=child_path, kind="removed", left=left[i]))
             else:
                 entries.extend(diff_dicts(left[i], right[i], child_path))
-    elif left != right:
+    elif isinstance(left, bool) != isinstance(right, bool) or left != right:
         entries.append(DiffEntry(path=path or "(root)", kind="changed", left=left, right=right))
 
     return entries
@@ -65,9 +65,9 @@ def format_diff_json(entries: List[DiffEntry]) -> str:
     data = []
     for entry in entries:
         item: dict = {"path": entry.path, "kind": entry.kind}
-        if entry.left is not None:
+        if entry.kind in ("removed", "changed"):
             item["left"] = entry.left
-        if entry.right is not None:
+        if entry.kind in ("added", "changed"):
             item["right"] = entry.right
         data.append(item)
     return json.dumps(data, indent=2, default=str)
