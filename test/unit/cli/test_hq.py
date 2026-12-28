@@ -20,6 +20,7 @@ from hcl2.cli.hq import (
     main,
 )
 from hcl2.query.body import DocumentView
+from hcl2.query.safe_eval import UnsafeExpressionError
 
 
 class TestNormalizeEvalExpr(TestCase):
@@ -59,13 +60,19 @@ class TestDispatchQuery(TestCase):
 
     def test_hybrid(self):
         doc = self._make_doc('variable "a" {}\nvariable "b" {}\n')
-        results = _dispatch_query("variable[*]::block_type", False, doc)
+        results = _dispatch_query("variable[*]::block_type", False, doc, is_hybrid=True)
         self.assertEqual(results, ["variable", "variable"])
 
     def test_hybrid_name_labels(self):
         doc = self._make_doc('variable "a" {}\nvariable "b" {}\n')
-        results = _dispatch_query("variable[*]::name_labels", False, doc)
+        results = _dispatch_query("variable[*]::name_labels", False, doc, is_hybrid=True)
         self.assertEqual(results, [["a"], ["b"]])
+
+    def test_hybrid_requires_opt_in(self):
+        doc = self._make_doc('variable "a" {}\n')
+        with self.assertRaises(UnsafeExpressionError) as ctx:
+            _dispatch_query("variable[*]::name_labels", False, doc)
+        self.assertIn("--hybrid", str(ctx.exception))
 
     def test_pipe(self):
         doc = self._make_doc('resource "aws_instance" "main" {\n  ami = "test"\n}\n')
@@ -83,6 +90,24 @@ class TestDispatchQuery(TestCase):
         doc = self._make_doc('variable "a" {\n  default = 1\n}\nvariable "b" {}\n')
         results = _dispatch_query("variable[*] | select(.default)", False, doc)
         self.assertEqual(len(results), 1)
+
+    def test_jq_dot_before_select(self):
+        doc = self._make_doc(
+            'module "app" {\n  source = "./docker_application"\n}\n'
+            'module "db" {\n  source = "./postgres"\n}\n'
+        )
+        results = _dispatch_query('module.[select(.source | contains("docker_application"))]', False, doc)
+        self.assertEqual([r.name_labels for r in results], [["app"]])
+
+    def test_select_attribute_value_on_label_segment(self):
+        """The `test()` example in docs/04_hq.md filters by the attribute's value."""
+        doc = self._make_doc(
+            'resource "aws_instance" "a" {\n  ami = "ami-123"\n}\n'
+            'resource "aws_instance" "b" {\n  ami = "foo"\n}\n'
+            'resource "aws_s3" "c" {\n  ami = "ami-456"\n}\n'
+        )
+        results = _dispatch_query('resource.aws_instance~[select(.ami | test("^ami-[0-9]+"))]', False, doc)
+        self.assertEqual([r.name_labels for r in results], [["aws_instance", "a"]])
 
     def test_pipe_with_length(self):
         doc = self._make_doc("x = [1, 2, 3]\n")
@@ -237,9 +262,10 @@ class TestHqMainCli(TestCase):
                 os.unlink(f.name)
 
     def test_diff_identical_files(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 1\n")
             f1.flush()
@@ -258,9 +284,10 @@ class TestHqMainCli(TestCase):
                 os.unlink(f2.name)
 
     def test_diff_changed_files(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 2\n")
             f1.flush()
@@ -278,9 +305,10 @@ class TestHqMainCli(TestCase):
                 os.unlink(f2.name)
 
     def test_diff_json_output(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\ny = 2\n")
             f2.write("x = 1\nz = 3\n")
             f1.flush()
@@ -397,9 +425,10 @@ class TestExitCodes(TestCase):
 
     def test_multi_file_success_masks_parse_error(self):
         """If any file produces results, exit 0 even if others fail."""
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as good, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as bad:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as good,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as bad,
+        ):
             good.write("x = 1\n")
             bad.write("{invalid\n")
             good.flush()
@@ -433,9 +462,10 @@ class TestExitCodes(TestCase):
 
 class TestMultipleFileArgs(TestCase):
     def test_two_files(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 2\n")
             f1.flush()
@@ -598,9 +628,10 @@ class TestNdjson(TestCase):
                 self.assertEqual(cm.exception.code, 2)  # argparse error
 
     def test_multi_file_ndjson_has_provenance(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 2\n")
             f1.flush()
@@ -627,9 +658,10 @@ class TestNdjson(TestCase):
 
 class TestProvenance(TestCase):
     def test_multi_file_json_has_file_key(self):
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("x = 2\n")
             f1.flush()
@@ -653,9 +685,10 @@ class TestProvenance(TestCase):
 
     def test_multi_file_json_produces_valid_merged_array(self):
         """--json with multiple files must produce a single valid JSON array."""
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".tf", delete=False
-        ) as f1, tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2:
+        with (
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f1,
+            tempfile.NamedTemporaryFile(mode="w", suffix=".tf", delete=False) as f2,
+        ):
             f1.write("x = 1\n")
             f2.write("y = 2\n")
             f1.flush()
@@ -869,7 +902,7 @@ class TestProcessFile(TestCase):
             f.write("x = 1\n")
             f.flush()
             try:
-                args = (f.name, "x", False, "x", True, OutputConfig(output_json=True))
+                args = (f.name, "x", False, "x", True, OutputConfig(output_json=True), False)
                 _fp, code, converted, err = _process_file(args)
                 self.assertEqual(code, EXIT_SUCCESS)
                 self.assertIsNone(err)
@@ -886,6 +919,7 @@ class TestProcessFile(TestCase):
             "x",
             True,
             OutputConfig(output_json=True),
+            False,
         )
         _fp, code, _converted, err = _process_file(args)
         self.assertEqual(code, EXIT_IO_ERROR)
@@ -897,7 +931,7 @@ class TestProcessFile(TestCase):
             f.write("{invalid\n")
             f.flush()
             try:
-                args = (f.name, "x", False, "x", True, OutputConfig(output_json=True))
+                args = (f.name, "x", False, "x", True, OutputConfig(output_json=True), False)
                 _fp, code, _converted, err = _process_file(args)
                 self.assertEqual(code, EXIT_PARSE_ERROR)
                 self.assertIsNotNone(err)
@@ -916,6 +950,7 @@ class TestProcessFile(TestCase):
                     "nonexistent",
                     True,
                     OutputConfig(output_json=True),
+                    False,
                 )
                 _fp, code, converted, err = _process_file(args)
                 self.assertEqual(code, EXIT_SUCCESS)

@@ -218,14 +218,20 @@ def _resolve_on_block_labels(
     block: BlockView = node  # type: ignore[assignment]
     name_labels = block.name_labels
 
-    if segment.name == "*":
-        # Wildcard matches any label
-        return [_ResolverState(node=block, label_depth=label_depth + 1)]
+    # Wildcard matches any label
+    if segment.name != "*" and name_labels[label_depth] != segment.name:
+        return []
 
-    if label_depth < len(name_labels) and name_labels[label_depth] == segment.name:
-        return [_ResolverState(node=block, label_depth=label_depth + 1)]
+    # ``~`` skips the labels left after this one
+    depth = len(name_labels) if segment.skip_labels else label_depth + 1
+    matched = [_ResolverState(node=block, label_depth=depth)]
 
-    return []
+    if segment.predicate is not None:
+        from hcl2.query.predicate import evaluate_predicate
+
+        matched = [s for s in matched if evaluate_predicate(segment.predicate, s.node)]  # type: ignore[arg-type]
+
+    return matched
 
 
 def _resolve_on_object(node: "NodeView", segment: PathSegment) -> List[_ResolverState]:

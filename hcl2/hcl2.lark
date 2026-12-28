@@ -3,7 +3,7 @@
 // ============================================================================
 
 // Whitespace and Comments
-NL_OR_COMMENT: /\n[ \t]*/ | /#.*\n/ | /\/\/.*\n/ | /\/\*(.|\n)*?(\*\/)/
+NL_OR_COMMENT: /\n[ \t]*/ | /#.*\n[ \t]*/ | /\/\/.*\n[ \t]*/ | /\/\*(.|\n)*?(\*\/)/
 
 // Keywords
 IF : "if"
@@ -24,12 +24,13 @@ NAME : /[a-zA-Z_][a-zA-Z0-9_-]*/
 ESCAPED_INTERPOLATION.2: /\$\$\{[^}]*\}/
 ESCAPED_DIRECTIVE.2: /%%\{[^}]*\}/
 STRING_CHARS.1: /(?:(?!\$\$\{)(?!\$\{)(?!%%\{)(?!%\{)[^"\\]|\\.|(?:\$(?!\$?\{))|(?:%(?!%?\{)))+/
+// Unsigned, as in HCL: `-` is always the MINUS operator. A sign in these tokens
+// would swallow the operator of an unspaced subtraction such as `32-20`.
 DECIMAL : "0".."9"
-NEGATIVE_DECIMAL : "-" DECIMAL
 EXP_MARK : ("e" | "E") ("+" | "-")? DECIMAL+
-INT_LITERAL: NEGATIVE_DECIMAL? DECIMAL+
-FLOAT_LITERAL: (NEGATIVE_DECIMAL? DECIMAL+ | NEGATIVE_DECIMAL+) "." DECIMAL+ (EXP_MARK)?
-               | (NEGATIVE_DECIMAL? DECIMAL+ | NEGATIVE_DECIMAL+) (EXP_MARK)
+INT_LITERAL: DECIMAL+
+FLOAT_LITERAL: DECIMAL+ "." DECIMAL+ (EXP_MARK)?
+               | DECIMAL+ (EXP_MARK)
 
 // Operators
 DOUBLE_EQ : "=="
@@ -89,8 +90,15 @@ COLONS: "::"
 // to a later marker. The delimiter itself is `[a-zA-Z][a-zA-Z0-9._-]*` — the
 // trailing `*` rather than `+` because the spec's Identifier permits a single
 // character, so `<<E` is valid.
-HEREDOC_TEMPLATE : /<<(?P<heredoc>[a-zA-Z][a-zA-Z0-9._-]*)\r?\n(?:(?:.|\n)*?\r?\n)??\s*(?P=heredoc)\r?\n/
-HEREDOC_TEMPLATE_TRIM : /<<-(?P<heredoc_trim>[a-zA-Z][a-zA-Z0-9._-]*)\r?\n(?:(?:.|\n)*?\r?\n)??\s*(?P=heredoc_trim)\r?\n/
+// The whitespace around the closing delimiter is what Terraform's scanner
+// trims: Go's `unicode.IsSpace`, which is Python's `\s` less U+001C-U+001F.
+// So the trailing whitespace an editor may leave on that line still closes
+// the heredoc -- a non-breaking space or a form feed as much as a space --
+// while `\x1cEOF` and `EOF x` stay body text, as they do in OpenTofu. Because
+// the body group is lazy, the earliest such line closes it, which is also
+// where Terraform closes.
+HEREDOC_TEMPLATE : /<<(?P<heredoc>[a-zA-Z][a-zA-Z0-9._-]*)\r?\n(?:(?:.|\n)*?\r?\n)??[^\S\n\x1c-\x1f]*(?P=heredoc)[^\S\n\x1c-\x1f]*\r?\n/
+HEREDOC_TEMPLATE_TRIM : /<<-(?P<heredoc_trim>[a-zA-Z][a-zA-Z0-9._-]*)\r?\n(?:(?:.|\n)*?\r?\n)??[^\S\n\x1c-\x1f]*(?P=heredoc_trim)[^\S\n\x1c-\x1f]*\r?\n/
 
 // Ignore whitespace (but not newlines, as they're significant in HCL).
 // \r is ignored too so CRLF line endings (\r\n) parse the same as LF: the
@@ -141,7 +149,7 @@ string_part: STRING_CHARS
 // Expressions
 ?expression : or_expr QMARK new_line_or_comment? expression new_line_or_comment? COLON new_line_or_comment? expression -> conditional
             | or_expr
-interpolation: INTERP_START expression RBRACE
+interpolation: INTERP_START STRIP_MARKER? expression STRIP_MARKER? RBRACE
 
 // Template directives (flat rules — transformer assembles if/for structure)
 template_if_start: DIRECTIVE_START STRIP_MARKER? IF expression STRIP_MARKER? RBRACE
@@ -200,7 +208,7 @@ mul_binary_term : mul_binary_operator new_line_or_comment? unary_expr -> binary_
 
 // Unary (highest precedence for operations)
 ?unary_expr : unary_op | expr_term
-!unary_op : (MINUS | NOT) expr_term
+!unary_op : (MINUS | NOT) unary_expr
 
 // Expression terms
 expr_term : LPAR new_line_or_comment? expression new_line_or_comment? RPAR
