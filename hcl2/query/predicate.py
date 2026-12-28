@@ -427,10 +427,25 @@ def _resolve_accessor(  # pylint: disable=too-many-return-statements
     return current
 
 
+def _unwrap_attribute(value: Any) -> Any:
+    """Use an attribute's value, the same one its ``.value`` accessor gives.
+
+    ``.ami`` on a block resolves to the ``AttributeView`` for ``ami``, whose
+    ``to_dict()`` is ``{"ami": ...}``; comparisons and string functions need
+    the value instead.
+    """
+    from hcl2.query.attributes import AttributeView
+
+    if isinstance(value, AttributeView):
+        return value.value
+    return value
+
+
 def _coerce_str(value: Any) -> str:
     """Coerce a value to a string for string function matching."""
     from hcl2.query._base import NodeView
 
+    value = _unwrap_attribute(value)
     if isinstance(value, NodeView):
         dict_val = value.to_dict()
         if isinstance(dict_val, str):
@@ -482,6 +497,7 @@ def _to_comparable(value: Any) -> Any:
     """Convert a NodeView to a comparable Python value."""
     from hcl2.query._base import NodeView
 
+    value = _unwrap_attribute(value)
     if isinstance(value, NodeView):
         value = value.to_dict()
     # Coerce HCL keyword strings to Python types so that

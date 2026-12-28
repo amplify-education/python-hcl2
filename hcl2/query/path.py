@@ -177,6 +177,10 @@ def _split_path(path_str: str) -> List[Tuple[bool, str]]:
                         bracket_depth += 1
                     elif char == "]":
                         bracket_depth -= 1
+                    elif char == "." and next_seg and path_str[i + 1 : i + 2] == "[" and bracket_depth == 0:
+                        # jq-style ".[...]" after "..", as in the main loop above
+                        i += 1
+                        continue
                     elif char == "." and bracket_depth == 0:
                         break
                     next_seg.append(char)
