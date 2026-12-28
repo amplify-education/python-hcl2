@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `32-2` and `32 - 20` worked. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
 - Stacked unary operators such as `!!var.x` and `!-1` parse.
   ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- Reconstructing a parsed document (`parse_to_tree` → `transform` → `reconstruct`) keeps the space before
+  an inline `#` or `//` comment and the indentation of the line after a `#` or `//` comment:
+  `foo = "bar" # Foo` came back as `foo = "bar"# Foo` and the next line lost its indentation.
+  ([#278](https://github.com/amplify-education/python-hcl2/issues/278))
 
 ## \[8.3.0\] - 2026-12-16
 
