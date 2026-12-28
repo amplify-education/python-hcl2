@@ -114,11 +114,11 @@ class TestLarkRule(TestCase):
     def test_init_with_meta(self):
         meta = Meta()
         rule = ConcreteRule([], meta)
-        self.assertIs(rule._meta, meta)
+        self.assertIs(rule.meta, meta)
 
     def test_init_without_meta(self):
         rule = ConcreteRule([])
-        self.assertIsNotNone(rule._meta)
+        self.assertTrue(rule.meta.empty)
 
     def test_parent_property(self):
         child_rule = ConcreteRule([])

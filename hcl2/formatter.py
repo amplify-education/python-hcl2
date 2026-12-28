@@ -164,7 +164,7 @@ class BaseFormatter(LarkElementTreeFormatter):
             ):
                 new_children.append(self._build_newline(indent_level))
 
-            if isinstance(child, ObjectElemRule):
+            if isinstance(child, ObjectElemRule) and isinstance(child.expression, ExprTermRule):
                 self.format_expression(child.expression, indent_level + 1)
 
         new_children.insert(-1, self._build_newline(indent_level))

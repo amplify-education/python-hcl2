@@ -17,6 +17,12 @@
         "default": "${merge({a = 1, b = 2}, {c = 3})}",
         "__is_block__": true
       }
+    },
+    {
+      "\"operations\"": {
+        "default": "${merge({conditional = var.a ? 1 : 2, binary = var.a && var.b, unary = !var.a, nested = {d = 1}}, var.c)}",
+        "__is_block__": true
+      }
     }
   ]
 }

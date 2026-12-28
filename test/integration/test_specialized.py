@@ -226,6 +226,25 @@ class TestCommentSerialization(TestCase):
         self.assertNotIn("__comments__", actual)
         self.assertNotIn("__inline_comments__", actual)
 
+    def test_direct_reconstruct(self):
+        """HCL -> IR -> Lark -> HCL keeps comment spacing and indentation."""
+        hcl_text = (SPECIAL_DIR / "comments.tf").read_text()
+        actual = _direct_reconstruct(hcl_text)
+        self.assertMultiLineEqual(actual, hcl_text)
+
+    def test_direct_reconstruct_inline_comment(self):
+        cases = [
+            'locals {\n  foo = "bar" # Foo\n  baz = "biz" // Baz\n  spam = 1\n}\n',
+            "x = [\n  1, # one\n  2, // two\n]\n",
+            "x = 1 # c\n  + 2\n",
+            "x = a # c\n  ? b : d\n",
+            "a {\n  b = 1 /* c */\n  d = 2\n}\n",
+        ]
+        for hcl_text in cases:
+            with self.subTest(hcl_text=hcl_text):
+                actual = _direct_reconstruct(hcl_text)
+                self.assertMultiLineEqual(actual, hcl_text)
+
 
 class TestHeredocs(TestCase):
     """Test heredoc serialization, flattening, restoration, and round-trips.

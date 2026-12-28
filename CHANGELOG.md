@@ -7,6 +7,133 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## \[Unreleased\]
 
+### Security
+
+- Harden the `hq` restricted evaluator against a sandbox escape: attribute access is now
+  restricted to an explicit allowlist instead of a dunder-prefix denylist, closing escapes that
+  reached the real builtins through non-dunder internals (e.g. a generator's `gi_frame` →
+  `f_globals`). The allowlist also excludes `str.format` (its `{0.attr[key]}` fields resolve at
+  runtime, below the validator), the document constructors `parse`/`parse_file` (the latter reads
+  any file on disk), and `raw` (exposes the internal IR). Dunder access via string subscripts
+  (`x["__builtins__"]`) is also blocked.
+- Hybrid `path::expr` mode now requires the explicit `--hybrid` flag. Previously a bare `::`
+  anywhere in a query silently activated Python evaluation, so a query string assembled from
+  untrusted `.tf` content could execute code. **Breaking:** queries containing `::` without
+  `--hybrid` now error (exit 3). Thanks to `p4ck4g3` for the report.
+
+### Changed
+
+- With `force_operation_parentheses`, a negative number nested in an operation is parenthesised
+  whatever its length: `2 * -42` and `2 * -4.5` now give `2 * (-42)` and `2 * (-4.5)`, as `2 * -4`
+  already did. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- The `regex` package is no longer a dependency; `lark` is the only runtime requirement.
+  Thanks, @livingstaccato ([#346](https://github.com/amplify-education/python-hcl2/pull/346))
+
+### Fixed
+
+- `dumps` no longer raises `AttributeError` when an object inside an expression has an operation as a
+  value, as in `merge({ a = var.b ? 1 : 2 }, var.c)` or `jsonencode({ a = var.b == "x" })`.
+  ([#376](https://github.com/amplify-education/python-hcl2/pull/376))
+- `hq` now accepts the jq-style `.[*]`, `.[N]` and `.[select(...)]` after a recursive-descent
+  segment too: `*..function_call:*.[*]` failed with `Invalid path segment: '[*]'`.
+- A subtraction written without a space after the minus parses whatever the length of the number.
+  `32-20`, `var.x -10` and `32-1.5` raised `UnexpectedToken`, and `-1-2.5` raised `ValueError`, while
+  `32-2` and `32 - 20` worked. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- Stacked unary operators such as `!!var.x` and `!-1` parse.
+  ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- Reconstructing a parsed document (`parse_to_tree` → `transform` → `reconstruct`) keeps the space before
+  an inline `#` or `//` comment and the indentation of the line after a `#` or `//` comment:
+  `foo = "bar" # Foo` came back as `foo = "bar"# Foo` and the next line lost its indentation.
+  ([#278](https://github.com/amplify-education/python-hcl2/issues/278))
+- With `strip_string_quotes`, `$${` and `%%{` resolve to the literal `${` and `%{` they escape, in
+  quoted strings and heredocs: `"$${esc}"` gives `${esc}`, as Terraform evaluates it, not `$${esc}`.
+  Thanks, @livingstaccato ([#336](https://github.com/amplify-education/python-hcl2/issues/336))
+- `strings_to_heredocs` resolves every escape the reader does when writing a heredoc body; `\t`,
+  `\uNNNN` and `\UNNNNNNNN` were written into the body as literal backslash sequences. Thanks,
+  @livingstaccato ([#329](https://github.com/amplify-education/python-hcl2/issues/329))
+- Escapes are no longer added or resolved inside `${...}`, which is expression source: a flattened
+  heredoc holding `${upper("a")}` came back as `"${upper(\"a\")}"`, which Terraform rejects, and
+  `dumps` wrote `"a \"${"b"}\" c"` back as `"a \${"b"}\" c"`. Thanks, @livingstaccato
+  ([#339](https://github.com/amplify-education/python-hcl2/issues/339))
+- An interpolation in a quoted string may carry a strip marker (`"a ${~ "b"} c"`); it raised
+  `UnexpectedToken`. Thanks, @livingstaccato
+  ([#346](https://github.com/amplify-education/python-hcl2/pull/346))
+
+## \[8.3.0\] - 2026-12-16
+
+### Added
+
+- Python 3.15 is now tested and declared as supported.
+  ([#368](https://github.com/amplify-education/python-hcl2/pull/368))
+- `BlockView.start_line` and `BlockView.end_line` expose a block's line span in the query API and
+  `hq` (`hq 'resource[*] | .start_line' main.tf`); both are `None` for a deserialized tree. Thanks,
+  @livingstaccato ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
+
+### Changed
+
+- Dropped support for Python 3.8 and 3.9, which reached end of life in October 2024 and October 2025.
+  The minimum supported version is now 3.10; installs on 3.8 and 3.9 keep resolving to 8.2.x.
+  ([#367](https://github.com/amplify-education/python-hcl2/pull/367))
+- Flattened heredocs (`preserve_heredocs=False`) now return the value Terraform evaluates: the body
+  keeps the newline that ends its last line (`<<EOT\nline\nEOT` gives `"line\n"`, not `"line"`),
+  `<<-` dedents bodies indented with tabs or other whitespace, and a carriage return is written as
+  `\r`. The default (`preserve_heredocs=True`) output is unchanged. Thanks, @livingstaccato
+  ([#335](https://github.com/amplify-education/python-hcl2/pull/335))
+- `__start_line__` and `__end_line__` are now reserved key names, like `__is_block__`: when a block
+  body carries both as integers, `dumps` reads them as `with_meta` metadata and drops them, so a
+  block attribute with either name no longer survives `dumps(loads(...))` in that case.
+  ([#333](https://github.com/amplify-education/python-hcl2/pull/333))
+- The query views' `blocks()`, `attributes()` and `attribute()` are annotated with the concrete
+  `BlockView` / `AttributeView` they return, and `BlockView.body` with `BodyView`; runtime behaviour
+  is unchanged. Under a type checker, `views: List[NodeView] = doc.blocks()` no longer type-checks
+  (`List` is invariant); drop or narrow the annotation, or use `Sequence[NodeView]`. Thanks,
+  @livingstaccato ([#332](https://github.com/amplify-education/python-hcl2/pull/332))
+- Removed the unused `TemplateStringRule.inner_value` property.
+  ([#370](https://github.com/amplify-education/python-hcl2/pull/370))
+- The `lark` requirement now uses the compatible-release form (`lark~=1.1`), widening the floor from
+  1.1.5 to 1.1 while keeping the `<2.0` ceiling.
+  ([#363](https://github.com/amplify-education/python-hcl2/pull/363))
+
+### Fixed
+
+- `force_operation_parentheses` now also adds parentheses inside an expression that is already
+  parenthesised: `(b + c * d)` came back unchanged instead of as `(b + (c * d))`. Thanks,
+  @livingstaccato ([#342](https://github.com/amplify-education/python-hcl2/issues/342))
+- A `for` expression whose value is a numeric literal (`[for x in var.y : 1]`) no longer raises
+  `TypeError` during parsing. Thanks, @mayankdhingra02
+  ([#364](https://github.com/amplify-education/python-hcl2/issues/364))
+- `with_meta` (and `hcl2tojson --with-meta`) emits `__start_line__` and `__end_line__` on blocks
+  again, as in v7; since v8 the option had no effect. The deserializer treats the two keys as
+  metadata only on a block body that carries both as integers. Thanks, @livingstaccato
+  ([#291](https://github.com/amplify-education/python-hcl2/issues/291))
+- Reconstructing a parsed document directly (`parse_to_tree` → `transform` → `reconstruct`) no
+  longer inserts a space after the opening bracket of a single-line `for` expression
+  (`[ for x in y : x]`). ([#369](https://github.com/amplify-education/python-hcl2/pull/369))
+- With `strip_string_quotes`, a heredoc used inside an expression (`upper(<<E ... E)`) and a string
+  literal inside a template directive (`%{ if x == "y" }`) keep their quotes, instead of turning
+  into references to undeclared variables. Thanks, @livingstaccato
+  ([#340](https://github.com/amplify-education/python-hcl2/issues/340),
+  [#341](https://github.com/amplify-education/python-hcl2/issues/341))
+- A parenthesised expression serializes what it wraps as HCL rather than as a Python value:
+  `(true)` came back as `${(True)}` and `(null)` as `${(None)}`. Thanks, @livingstaccato
+  ([#350](https://github.com/amplify-education/python-hcl2/pull/350))
+- `hq` now accepts the jq-style spellings `.[select(...)]`, `.[*]`, and `.[N]` after a path
+  segment. A trailing `.` immediately before a bracket was treated as a segment separator, so
+  `module.[select(...)]` failed with `Invalid segment name before [select(): ''` while
+  `module[select(...)]` and the literal `.[]` alias already worked. Thanks, @tonycoder-hub
+  ([#290](https://github.com/amplify-education/python-hcl2/issues/290))
+- A heredoc closing marker followed by trailing whitespace (`EOF  `) now closes the heredoc, as it
+  does in Terraform. Previously the heredoc ran on and the parse failed at an unrelated line. A body
+  line holding only the delimiter plus whitespace therefore now ends the heredoc. Thanks,
+  @livingstaccato ([#343](https://github.com/amplify-education/python-hcl2/issues/343))
+- `strings_to_heredocs` (`jsontohcl2 --strings-to-heredocs`) writes heredocs that evaluate to the
+  original string: it no longer adds a line to the body, keeps a value quoted when no heredoc can
+  express it (no trailing newline, or a lone carriage return), and picks a numbered delimiter when
+  the body contains an `EOF` line. Thanks, @livingstaccato
+  ([#330](https://github.com/amplify-education/python-hcl2/issues/330))
+
+## \[8.2.0\] - 2026-11-09
+
 ### Changed
 
 - **Breaking for direct `cli.*` imports.** The CLI modules moved from a top-level `cli` package
@@ -17,29 +144,33 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `python -m hcl2` are unaffected; only code importing `cli.hcl_to_json`, `cli.json_to_hcl`,
   `cli.hq`, or `cli.helpers` needs to add the `hcl2.` prefix. No compatibility shim ships,
   because a shim would still occupy the colliding name.
-
+  ([#359](https://github.com/amplify-education/python-hcl2/pull/359))
 - The redundant `cli/py.typed` marker is gone; `hcl2/py.typed` already covers `hcl2.cli`.
-
-- The `regex` package is no longer a dependency. Nothing imports it now that quoted strings are split by the span-aware template scanner; `lark` is the only runtime requirement.
+  ([#359](https://github.com/amplify-education/python-hcl2/pull/359))
+- **Breaking for direct `hcl2.utils.SerializationContext` users.** The context is now a frozen
+  dataclass and `SerializationContext.modify()` is removed. Use `context.replace(...)` to derive
+  a child context; subclasses must also be declared `@dataclass(frozen=True)`.
+  ([#344](https://github.com/amplify-education/python-hcl2/issues/344))
+- `StartRule`, `BodyRule`, `BlockRule` and `AttributeRule` now pass a caller-supplied
+  `SerializationContext` down to their children instead of discarding it, so a non-default
+  context (e.g. `inside_dollar_string=True`) passed to `StartRule.serialize()` now changes the
+  output.
 
 ### Added
 
 - Python 3.14 is now tested and declared as supported. No source changes were needed; the full
   suite passes on 3.14 as-is.
+  ([#360](https://github.com/amplify-education/python-hcl2/pull/360))
 
 ### Fixed
 
-- A quoted string can use a strip marker on an interpolation, `${~ ...}` or `${... ~}`. The grammar gave the marker to template directives only, so such a string did not parse at all, in `loads` or in `dumps` of a dict that carried one. OpenTofu evaluates `"a ${~ "b"} c"` to `ab c`; the marker is kept, spaced as a directive's is.
-- `$${` and `%%{` resolve to `${` and `%{` in the value form, in both quoted strings and heredocs. They are HCL's escapes for a literal sigil, exactly as `\"` is for a quote, and OpenTofu evaluates `"$${esc}"` to the six characters `${esc}`; returning them doubled made the value differ from the one Terraform reads, in the one mode that promises the value. The escapes written after one resolve as well, since the whole run is literal text: `"$${a\tb}"` is `${a<TAB>b}`, and so is the literal text between two directives. ([#336](https://github.com/amplify-education/python-hcl2/issues/336))
-- `strings_to_heredocs` resolves every escape the reader does. It knew `\n`, `\r`, `\"` and `\\`, so `"a\tb\n"` was written into the body as a backslash and a `t` -- two characters where Terraform reads one tab -- and `\uNNNN` fared the same. It now uses `process_escape_sequences`, the package's one implementation of that alphabet. ([#329](https://github.com/amplify-education/python-hcl2/issues/329))
-- Escapes are no longer added or resolved inside `${...}`. The text there is expression source, where a nested `"..."` is a string literal of its own: OpenTofu reads `"${upper("a")}"` as `A` and rejects `"${upper(\"a\")}"` outright, so escaping through an interpolation produced source the reference implementation will not parse, and resolving through one closed a nested literal early. Both directions now work on the spans the text is actually made of, and the scan knows the things inside an expression that can carry a non-structural brace: a string literal, HCL's `#`, `//` and `/* */` comments, and the nested expressions a string literal may itself contain -- OpenTofu evaluates `${1 /* } */ + 2}` to 3 and `"a ${upper("v${ "{" }w")} b"` to `a V{W b`, so counting either brace closed the expression inside itself. A heredoc body interprets no escape, so there a backslash is a character and the `${` after it still opens an expression: OpenTofu evaluates `<<EOF\nC:\${upper("a")}\nEOF` to `C:\A`. ([#339](https://github.com/amplify-education/python-hcl2/issues/339))
-- `dumps` writes a quoted string back split where the reader splits it. The regex it used knew nothing of string literals and then stripped a `"` from the edge of every piece rather than from the string once, so `"a \"${"b"}\" c"` came back as `"a \${"b"}\" c"`, which OpenTofu rejects with "Invalid escape sequence"; a flattened heredoc holding a JSON policy did the same, and a brace inside a nested literal raised `UnexpectedToken`. It now uses the same span scanner as the rest of this change.
-- Flattened heredoc bodies match the values Terraform and OpenTofu evaluate the same source to. Three things differed, all checked against OpenTofu v1.12.5 rather than read off the spec: the newline terminating the last content line was dropped (`<<EOT\nline\nEOT` returned `'line'`, not `'line\n'`); `<<-` measured its indent in spaces alone, so a tab-indented body was not dedented at all; and a whitespace-only line was excluded from the measurement but trimmed anyway. This is not a regression — 7.2.1 returned the same values — so it changes long-standing behaviour rather than restoring anything.
-- A carriage return in a flattened heredoc body is written as `\r` rather than left raw. `preserve_heredocs=False` returns quoted-string *source*, and a quoted string cannot hold a literal carriage return: OpenTofu rejects one with "No closing marker was found for the string". A heredoc read out of a CRLF file therefore flattened to source that would not parse again. The value form (`strip_string_quotes=True`) is unchanged and still hands back real carriage returns. `strings_to_heredocs` resolves `\r` when it writes a body, so the two halves stay each other's inverse: a heredoc interprets no escape, so a body carrying a backslash and an `r` would be those two characters rather than the carriage return the value held.
-- A `<<-` heredoc whose closing marker is indented with something other than spaces or tabs no longer appends that indentation to the value. The dedent already measured whitespace rather than spaces, matching OpenTofu, but the marker's own indent was stripped as `[ \t]*`, so a body indented with a non-breaking space, a vertical tab, a form feed or an ideographic space came back with one of those characters on the end. Whitespace here is Go's `unicode.IsSpace`, which OpenTofu measures with: the information separators U+001C to U+001F, which Python counts as whitespace, are content, so a line led by one sets the margin to zero rather than being dedented and losing them. Four such cases are now in the table that `bin/heredoc_ground_truth` re-derives from OpenTofu.
-- `strings_to_heredocs` leaves a value carrying a lone carriage return quoted. A heredoc body is read literally, so it can hold a `\r` only where one ends a line: OpenTofu rejects `<<EOF\nx\ry\nEOF` with "No closing marker was found for the string", while the quoted `"x\ry\n"` it came from is valid. Such a value stays quoted, for the same reason one that does not end in a newline does.
-- `strings_to_heredocs` picks a delimiter the body cannot close. It wrote `<<EOF` over every value, so a string holding a line reading `EOF` -- a log excerpt, a shell script, an embedded config, the payloads heredocs are for -- ended its own heredoc early and produced a file that no longer parsed. A numbered variant is used when the body occupies `EOF`, and ordinary values are written exactly as before. The lines that count as markers are Terraform's: OpenTofu ends a heredoc on the word padded with any whitespace at all, `EOF  `, a non-breaking space or a form feed included. A CRLF body counts too -- it is split on `\n`, so its lines carry their own `\r`, and OpenTofu ends a heredoc on `EOF\r` as readily as on `EOF `. ([#330](https://github.com/amplify-education/python-hcl2/issues/330))
-- `strings_to_heredocs` no longer adds a line to the body it writes. The value's own trailing newline is the one that precedes the closing marker, so a heredoc was being emitted one line longer than the string it came from. A value that does not end in a newline is now left as a quoted string, since no heredoc can express it. Flattening a document and restoring it now yields HCL that OpenTofu evaluates identically to the original; five of the eleven values in the round-trip fixture did not survive it before.
+- Concurrent `load`/`loads` calls no longer corrupt each other's results. All rules shared one
+  default `SerializationContext` that was mutated in place during serialization, so a tuple or
+  object parsed in one thread could come back as its inline HCL source (`'[1, 2, 3]'`) instead
+  of a list or dict, with no error raised. The context is now immutable, which also makes a
+  caller-supplied context safe to share across threads.
+  ([#327](https://github.com/amplify-education/python-hcl2/issues/327),
+  [#344](https://github.com/amplify-education/python-hcl2/issues/344))
 
 ## \[8.1.4\] - 2026-09-08
 

@@ -49,8 +49,11 @@ class TestLoads(TestCase):
     def test_with_meta_option(self):
         result = loads(BLOCK_HCL, serialization_options=SerializationOptions(with_meta=True))
         self.assertIn("resource", result)
-        # Verify the option is accepted and produces a dict with expected content
-        self.assertIsInstance(result, dict)
+        # Assert on the metadata itself, not just that the option is accepted:
+        # this test passed throughout #291, when the option emitted nothing.
+        body = result["resource"][0]['"aws_instance"']['"example"']
+        self.assertEqual(body["__start_line__"], 1)
+        self.assertEqual(body["__end_line__"], 3)
 
     def test_block_parsing(self):
         result = loads(BLOCK_HCL)
@@ -73,6 +76,19 @@ class TestLoads(TestCase):
         self.assertEqual(body["ami"], "abc-123")
         # No __is_block__ marker
         self.assertNotIn("__is_block__", body)
+
+
+class TestNumericForExpressions(TestCase):
+    def test_numeric_values_with_scientific_notation_expanded(self):
+        options = SerializationOptions(preserve_scientific_notation=False)
+        for source, expected in (
+            ("[for x in var.y : 1e3]", "${[for x in var.y : 1000.0]}"),
+            ("{for x in var.y : x => 1e3}", "${{for x in var.y : x => 1000.0}}"),
+        ):
+            with self.subTest(source=source):
+                result = loads(f"a = {source}\n", serialization_options=options)
+                self.assertEqual(result, {"a": expected})
+                self.assertEqual(loads(dumps(result), serialization_options=options), result)
 
 
 class TestLoad(TestCase):
@@ -359,6 +375,10 @@ class TestEmptyHeredocs(TestCase):
         self.assertEqual(loads("a = {\n  k = <<EOF\nEOF\n}\n"), {"a": {"k": '"<<EOF\nEOF"'}})
 
     def test_empty_heredoc_as_a_function_argument(self):
+        # Quoting the heredoc's own text is not valid HCL -- Terraform rejects
+        # a quoted string split over lines -- but emitting it as a heredoc
+        # needs the writer to give it its own line first, which is #338. This
+        # pins what the default does today so that fix is a deliberate step.
         self.assertEqual(loads("a = trimspace(<<EOF\nEOF\n)\n"), {"a": '${trimspace("<<EOF\nEOF")}'})
 
 
@@ -389,6 +409,42 @@ class TestNegativeIntegerLiterals(TestCase):
         """`10 -3` is a subtraction, not two adjacent literals."""
         self.assertEqual(loads("x = 10 -3\n"), {"x": "${10 - 3}"})
 
+    def test_unspaced_subtraction_of_longer_numbers(self):
+        """The minus is an operator however many digits follow it."""
+        for source, expected in (
+            ("32-20", "${32 - 20}"),
+            ("32 -20", "${32 - 20}"),
+            ("32-1.5", "${32 - 1.5}"),
+            ("32-1e5", "${32 - 1e5}"),
+            ("-32-20", "${-32 - 20}"),
+            ("-1-2.5", "${-1 - 2.5}"),
+            ("10-1-2.5", "${10 - 1 - 2.5}"),
+            ("length(var.x)-10", "${length(var.x) - 10}"),
+            ("var.x[0]-10", "${var.x[0] - 10}"),
+            ("cidrsubnet(var.x, 28-16, 1)", "${cidrsubnet(var.x, 28 - 16, 1)}"),
+            ('"n-${32-20}"', '"n-${32 - 20}"'),
+        ):
+            with self.subTest(source=source):
+                data = loads(f"x = {source}\n")
+                self.assertEqual(data, {"x": expected})
+                self.assertEqual(loads(dumps(data)), data)
+
+    def test_stacked_unary_operators(self):
+        for source in ("!!var.x", "!-1", "!-20", "-!var.x", "--1", "--20"):
+            with self.subTest(source=source):
+                data = loads(f"x = {source}\n")
+                self.assertEqual(data, {"x": "${" + source + "}"})
+                self.assertEqual(dumps(data), f"x = {source}\n")
+
+    def test_force_operation_parentheses_ignores_digit_count(self):
+        options = SerializationOptions(force_operation_parentheses=True)
+        for number in ("4", "42", "4.5"):
+            with self.subTest(number=number):
+                self.assertEqual(
+                    loads(f"x = 2 * -{number}\n", serialization_options=options),
+                    {"x": f"${{2 * (-{number})}}"},
+                )
+
     def test_negated_reference_is_still_an_expression(self):
         self.assertEqual(loads("x = -var.count\n"), {"x": "${-var.count}"})
 
@@ -399,11 +455,11 @@ class TestNegativeIntegerLiterals(TestCase):
         self.assertEqual(loads("x = -(3)\n"), {"x": "${-(3)}"})
 
     def test_scientific_notation_is_unaffected(self):
-        """`-1e10` never reaches the unary path: it lexes as a single FLOAT_LITERAL."""
+        """`-1e10` stays an expression, like the spaced form below."""
         self.assertEqual(loads("x = -1e10\n"), {"x": "${-1e10}"})
 
     def test_spaced_negation_of_scientific_notation_stays_an_expression(self):
-        """The spaced form *is* a unary op, and its operand is a string.
+        """This is a unary op, and its operand is a string.
 
         `preserve_scientific_notation` (on by default) keeps `1e10` as source
         text, so there is no number to negate and the expression form stands.

@@ -121,8 +121,8 @@ class InterpolationRule(LarkRule):
 
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to `${expression}`, spelling any strip marker as a directive does."""
-        with context.modify(inside_dollar_string=True):
-            expression = self.expression.serialize(options, context)
+        inner = context.replace(inside_dollar_string=True)
+        expression = self.expression.serialize(options, inner)
         prefix = "~ " if self.strip_open else ""
         suffix = " ~" if self.strip_close else ""
         return to_dollar_string(f"{prefix}{expression}{suffix}")
@@ -244,10 +244,12 @@ class HeredocTemplateRule(LarkRule):
             if not match:
                 raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
             heredoc = _strip_closing_marker_indent(match.group(2))
-            if options.strip_string_quotes:
+            if options.strip_string_quotes and not context.inside_dollar_string:
                 # The caller asked for the value: real newlines, no escaping.
                 # `$${` and `%%{` are resolved, being escapes for a literal
                 # `${` and `%{` rather than characters of the value.
+                # Inside an expression the heredoc is part of that source
+                # (`upper(<<E ...)` must stay `upper("x")`), as in `StringRule`.
                 return resolve_escaped_markers(heredoc, heredoc=True)
             # Only the literal spans are escaped. Inside `${...}` the text is
             # expression source, and escaping a quote there rewrites someone
@@ -283,8 +285,9 @@ class HeredocTrimTemplateRule(HeredocTemplateRule):
             if not match:
                 raise RuntimeError(f"Invalid Heredoc token: {heredoc}")
             body = "\n".join(self._dedent(_strip_closing_marker_indent(match.group(2))))
-            if options.strip_string_quotes:
+            if options.strip_string_quotes and not context.inside_dollar_string:
                 # The caller asked for the value: real newlines, no escaping.
+                # Inside an expression it is source, as in `HeredocTemplateRule`.
                 return resolve_escaped_markers(body, heredoc=True)
             return '"' + map_literal_spans(body, _escape_for_quoted_source, heredoc=True) + '"'
 
@@ -339,23 +342,13 @@ class TemplateStringRule(LarkRule):
         """Return the raw token value including escaped quotes."""
         return str(self._children[0].value)
 
-    @property
-    def inner_value(self) -> str:
-        """Return the string content without the escaped quote delimiters."""
-        raw = self.raw_value
-        # Strip leading \" and trailing \"
-        if raw.startswith('\\"') and raw.endswith('\\"'):
-            return raw[2:-2]
-        return raw
-
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize preserving escaped-quote delimiters for round-trip fidelity.
 
         Inside template directive expressions, strings are delimited by \\"
         rather than plain ". We preserve these as \\" in serialized form so
-        the deserializer can reconstruct them correctly.
+        the deserializer can reconstruct them correctly. The rule only appears
+        inside a directive, which is expression source, so the delimiters stay
+        even with `strip_string_quotes`.
         """
-        raw = self.raw_value
-        if options.strip_string_quotes:
-            return self.inner_value
-        return raw
+        return self.raw_value
