@@ -249,6 +249,7 @@ def _dispatch_query(
     is_eval: bool,
     doc_view: DocumentView,
     file_path: str = "",
+    is_hybrid: bool = False,
 ) -> List[Any]:
     """Dispatch a query and return results."""
     if is_eval:
@@ -257,8 +258,14 @@ def _dispatch_query(
             return result
         return [result]
 
-    # Hybrid mode: checked before pipeline since "::" is unambiguous
+    # Hybrid mode evaluates Python on the right of '::', so it must be opted
+    # into explicitly. Auto-detecting '::' let untrusted content flow into the
+    # evaluator whenever a query string was assembled from file data.
     if "::" in query_str:
+        if not is_hybrid:
+            raise UnsafeExpressionError(
+                "hybrid 'path::expr' evaluates Python and must be enabled explicitly with --hybrid"
+            )
         from hcl2.query.path import parse_path
 
         path_part, expr_part = query_str.split("::", 1)
@@ -463,6 +470,7 @@ def _run_query_on_file(
     is_eval: bool,
     use_json: bool,
     raw_query: str,
+    is_hybrid: bool = False,
 ) -> Tuple[Optional[List[Any]], int]:
     """Parse a file and run a query.
 
@@ -485,7 +493,10 @@ def _run_query_on_file(
         return None, EXIT_PARSE_ERROR
 
     try:
-        return _dispatch_query(query, is_eval, doc, file_path=file_path), EXIT_SUCCESS
+        return (
+            _dispatch_query(query, is_eval, doc, file_path=file_path, is_hybrid=is_hybrid),
+            EXIT_SUCCESS,
+        )
     except Exception as exc:  # pylint: disable=broad-except
         if isinstance(exc, QuerySyntaxError):
             extra = {"error_type": "query_syntax", "query": raw_query}
@@ -503,7 +514,7 @@ def _process_file(args_tuple):
     Returns ``(file_path, exit_code, converted_results, error_msg)``.
     All return values are picklable plain Python objects.
     """
-    file_path, query, is_eval, raw_query, multi, output_config = args_tuple
+    file_path, query, is_eval, raw_query, multi, output_config, is_hybrid = args_tuple
 
     try:
         text = _read_input(file_path)
@@ -516,7 +527,7 @@ def _process_file(args_tuple):
         return (file_path, EXIT_PARSE_ERROR, None, str(exc))
 
     try:
-        results = _dispatch_query(query, is_eval, doc, file_path=file_path)
+        results = _dispatch_query(query, is_eval, doc, file_path=file_path, is_hybrid=is_hybrid)
     except Exception as exc:  # pylint: disable=broad-except
         return (file_path, EXIT_QUERY_ERROR, None, str(exc))
 
@@ -607,6 +618,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--eval",
         action="store_true",
         help="Treat QUERY as a Python expression (doc bound to DocumentView)",
+    )
+    parser.add_argument(
+        "--hybrid",
+        action="store_true",
+        help="Enable hybrid 'path::expr' mode (evaluates Python on the right of '::')",
     )
 
     output_group = parser.add_mutually_exclusive_group()
@@ -793,7 +809,9 @@ def _execute_and_emit(
     with OutputSink(output_config, multi) as sink:
         if use_parallel:
             n_workers = args.jobs or min(os.cpu_count() or 1, len(file_paths))
-            worker_args = [(fp, query, False, args.QUERY, multi, output_config) for fp in file_paths]
+            worker_args = [
+                (fp, query, False, args.QUERY, multi, output_config, args.hybrid) for fp in file_paths
+            ]
             with multiprocessing.Pool(n_workers) as pool:
                 for fp, exit_code, converted, error_msg in pool.imap_unordered(_process_file, worker_args):
                     if error_msg:
@@ -810,7 +828,9 @@ def _execute_and_emit(
                     sink.emit_converted(converted)
         else:
             for file_path in file_paths:
-                results, exit_code = _run_query_on_file(file_path, query, args.eval, use_json, args.QUERY)
+                results, exit_code = _run_query_on_file(
+                    file_path, query, args.eval, use_json, args.QUERY, is_hybrid=args.hybrid
+                )
                 if results is None:
                     worst_exit = max(worst_exit, exit_code)
                     continue

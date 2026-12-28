@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## \[Unreleased\]
 
-- Nothing yet.
+### Security
+
+- Harden the `hq` restricted evaluator against a sandbox escape: attribute access is now
+  restricted to an explicit allowlist instead of a dunder-prefix denylist, closing escapes that
+  reached the real builtins through non-dunder internals (e.g. a generator's `gi_frame` →
+  `f_globals`). Dunder access via string subscripts (`x["__builtins__"]`) is also blocked.
+- Hybrid `path::expr` mode now requires the explicit `--hybrid` flag. Previously a bare `::`
+  anywhere in a query silently activated Python evaluation, so a query string assembled from
+  untrusted `.tf` content could execute code. **Breaking:** queries containing `::` without
+  `--hybrid` now error (exit 3). Thanks to `p4ck4g3` for the report.
 
 ## \[8.3.0\] - 2026-12-16
 
