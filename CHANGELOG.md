@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - With `force_operation_parentheses`, a negative number that is not an operand stays a number: a
   standalone `-4`, a list element or an object value loads as `-4`, as it does without the option,
   instead of `"${-4}"`. Only an operand, as in `2 * (-4)`, is parenthesised.
+  ([#385](https://github.com/amplify-education/python-hcl2/pull/385))
 
 ### Fixed
 
