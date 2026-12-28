@@ -60,9 +60,9 @@ from hcl2.rules.tokens import (
     FloatLiteral,
     IntLiteral,
 )
-from hcl2.template import INTERPOLATION, map_literal_spans, split_template
+from hcl2.template import INTERPOLATION, has_quoted_spelling, map_literal_spans, split_template
 from hcl2.transformer import RuleTransformer
-from hcl2.utils import HEREDOC_PATTERN, HEREDOC_TRIM_PATTERN, process_escape_sequences
+from hcl2.utils import HEREDOC_PATTERN, HEREDOC_TRIM_PATTERN, SerializationOptions, process_escape_sequences
 
 
 def _may_end_a_heredoc(inner: str) -> bool:
@@ -279,15 +279,19 @@ class BaseDeserializer(LarkElementTreeDeserializer):
 
         if isinstance(value, str):
             if value.startswith('"') and value.endswith('"'):
-                if not self.options.heredocs_to_strings and value.startswith('"<<-'):
-                    match = HEREDOC_TRIM_PATTERN.match(value[1:-1])
-                    if match:
+                if value.startswith('"<<-') and HEREDOC_TRIM_PATTERN.match(value[1:-1]):
+                    if not self.options.heredocs_to_strings:
                         return self._deserialize_heredoc(value[1:-1], True)
+                    if not has_quoted_spelling(split_template(value[1:-1], heredoc=True)):
+                        return self._deserialize_heredoc(value[1:-1], True)
+                    return self._deserialize_string(self._heredoc_as_quoted(value[1:-1], True))
 
-                if not self.options.heredocs_to_strings and value.startswith('"<<'):
-                    match = HEREDOC_PATTERN.match(value[1:-1])
-                    if match:
+                if value.startswith('"<<') and HEREDOC_PATTERN.match(value[1:-1]):
+                    if not self.options.heredocs_to_strings:
                         return self._deserialize_heredoc(value[1:-1], False)
+                    if not has_quoted_spelling(split_template(value[1:-1], heredoc=True)):
+                        return self._deserialize_heredoc(value[1:-1], False)
+                    return self._deserialize_string(self._heredoc_as_quoted(value[1:-1], False))
 
                 if self.options.strings_to_heredocs and _may_end_a_heredoc(value[1:-1]):
                     content = _unescape_heredoc_body(value[1:-1])
@@ -391,6 +395,24 @@ class BaseDeserializer(LarkElementTreeDeserializer):
             return StringPartRule([InterpolationRule(children)])
 
         return StringPartRule([STRING_CHARS(value)])
+
+    def _heredoc_as_quoted(self, heredoc: str, trim: bool) -> str:
+        """Return the quoted-string source for *heredoc*'s value.
+
+        Not by quoting the heredoc's own text: that is what this option used to
+        do, and it produced `"<<EOT\nhello\nEOT"` -- a quoted string spanning
+        three physical lines, markers and all. A quoted template cannot span
+        lines, so OpenTofu rejects it with "Invalid multi-line string", and
+        reading it back here gave the marker text rather than the value.
+
+        The flattening the reader already performs is reused rather than
+        written a second time, so the two cannot drift: serializing the rule
+        with `preserve_heredocs=False` is exactly the quoted form
+        `preserve_heredocs=False` produces on the way in.
+        """
+        rule = self._deserialize_heredoc(heredoc, trim)
+        quoted: str = rule.serialize(SerializationOptions(preserve_heredocs=False))
+        return quoted
 
     def _deserialize_heredoc(
         self, value: str, trim: bool
