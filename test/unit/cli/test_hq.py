@@ -20,6 +20,7 @@ from hcl2.cli.hq import (
     main,
 )
 from hcl2.query.body import DocumentView
+from hcl2.query.safe_eval import UnsafeExpressionError
 
 
 class TestNormalizeEvalExpr(TestCase):
@@ -59,13 +60,19 @@ class TestDispatchQuery(TestCase):
 
     def test_hybrid(self):
         doc = self._make_doc('variable "a" {}\nvariable "b" {}\n')
-        results = _dispatch_query("variable[*]::block_type", False, doc)
+        results = _dispatch_query("variable[*]::block_type", False, doc, is_hybrid=True)
         self.assertEqual(results, ["variable", "variable"])
 
     def test_hybrid_name_labels(self):
         doc = self._make_doc('variable "a" {}\nvariable "b" {}\n')
-        results = _dispatch_query("variable[*]::name_labels", False, doc)
+        results = _dispatch_query("variable[*]::name_labels", False, doc, is_hybrid=True)
         self.assertEqual(results, [["a"], ["b"]])
+
+    def test_hybrid_requires_opt_in(self):
+        doc = self._make_doc('variable "a" {}\n')
+        with self.assertRaises(UnsafeExpressionError) as ctx:
+            _dispatch_query("variable[*]::name_labels", False, doc)
+        self.assertIn("--hybrid", str(ctx.exception))
 
     def test_pipe(self):
         doc = self._make_doc('resource "aws_instance" "main" {\n  ami = "test"\n}\n')
@@ -885,7 +892,7 @@ class TestProcessFile(TestCase):
             f.write("x = 1\n")
             f.flush()
             try:
-                args = (f.name, "x", False, "x", True, OutputConfig(output_json=True))
+                args = (f.name, "x", False, "x", True, OutputConfig(output_json=True), False)
                 _fp, code, converted, err = _process_file(args)
                 self.assertEqual(code, EXIT_SUCCESS)
                 self.assertIsNone(err)
@@ -902,6 +909,7 @@ class TestProcessFile(TestCase):
             "x",
             True,
             OutputConfig(output_json=True),
+            False,
         )
         _fp, code, _converted, err = _process_file(args)
         self.assertEqual(code, EXIT_IO_ERROR)
@@ -913,7 +921,7 @@ class TestProcessFile(TestCase):
             f.write("{invalid\n")
             f.flush()
             try:
-                args = (f.name, "x", False, "x", True, OutputConfig(output_json=True))
+                args = (f.name, "x", False, "x", True, OutputConfig(output_json=True), False)
                 _fp, code, _converted, err = _process_file(args)
                 self.assertEqual(code, EXIT_PARSE_ERROR)
                 self.assertIsNotNone(err)
@@ -932,6 +940,7 @@ class TestProcessFile(TestCase):
                     "nonexistent",
                     True,
                     OutputConfig(output_json=True),
+                    False,
                 )
                 _fp, code, converted, err = _process_file(args)
                 self.assertEqual(code, EXIT_SUCCESS)
