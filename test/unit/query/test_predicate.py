@@ -621,3 +621,70 @@ class TestHasExpr(TestCase):
         blocks = doc.blocks()
         pred = parse_predicate('not has("tags")')
         self.assertTrue(evaluate_predicate(pred, blocks[0]))
+
+
+class TestTupleAttributeUnwrapping(TestCase):
+    """Test indexing, string functions, and any/all on wrapped tuple/expression views."""
+
+    def test_indexed_tuple_attribute(self):
+        doc = DocumentView.parse(
+            'resource "aws_instance" "a" {\n'
+            "  ports = [80, 443]\n"
+            "  paren = ([10, 20])\n"
+            "  obj = {\n"
+            '    tags = ["web", "prod"]\n'
+            "  }\n"
+            "}\n"
+            'resource "aws_instance" "b" {\n'
+            "  ports = [8080]\n"
+            "}\n"
+        )
+        results = resolve_path(doc, parse_path("resource~[select(.ports[0] == 80)]"))
+        self.assertEqual([r.name_labels for r in results], [["aws_instance", "a"]])
+
+        block_a = doc.blocks()[0]
+        self.assertTrue(evaluate_predicate(parse_predicate(".ports[-1] == 443"), block_a))
+        self.assertFalse(evaluate_predicate(parse_predicate(".ports[99]"), block_a))
+        self.assertTrue(evaluate_predicate(parse_predicate(".paren[0] == 10"), block_a))
+        self.assertTrue(evaluate_predicate(parse_predicate('.obj.tags[0] | startswith("web")'), block_a))
+        self.assertFalse(evaluate_predicate(parse_predicate('.obj.tags[0] | startswith("db")'), block_a))
+
+    def test_string_function_on_node_view(self):
+        doc = DocumentView.parse(
+            'x = substr("hello", 0, 3)\n'
+            'resource "aws_instance" "a" {\n'
+            '  obj = {\n    ami = "ami-12345"\n  }\n'
+            "}\n"
+        )
+        funcs = resolve_path(doc, parse_path("*..function_call:substr"))
+        self.assertTrue(evaluate_predicate(parse_predicate('.args[0] | startswith("hello")'), funcs[0]))
+        self.assertTrue(evaluate_predicate(parse_predicate('.args[0] | endswith("llo")'), funcs[0]))
+        self.assertTrue(evaluate_predicate(parse_predicate(".args[-1] == 3"), funcs[0]))
+
+        block = doc.blocks()[0]
+        self.assertTrue(evaluate_predicate(parse_predicate('.obj.ami | startswith("ami-")'), block))
+        self.assertTrue(evaluate_predicate(parse_predicate('.obj.ami | test("^ami-[0-9]+$")'), block))
+
+    def test_any_and_all_on_tuple_attribute(self):
+        doc = DocumentView.parse(
+            'resource "aws_instance" "a" {\n'
+            '  items = [1, upper("x")]\n'
+            "  empty = []\n"
+            "  obj = {\n"
+            '    items = [1, lower("Y")]\n'
+            "  }\n"
+            "}\n"
+            'resource "aws_instance" "b" {\n'
+            "  items = [1, 2]\n"
+            "  empty = []\n"
+            "}\n"
+        )
+        results = resolve_path(doc, parse_path('resource~[select(any(.items; .type == "function_call"))]'))
+        self.assertEqual([r.name_labels for r in results], [["aws_instance", "a"]])
+
+        block_a, block_b = doc.blocks()
+        self.assertTrue(
+            evaluate_predicate(parse_predicate('any(.obj.items; .type == "function_call")'), block_a)
+        )
+        self.assertFalse(evaluate_predicate(parse_predicate('any(.empty; .type == "attribute")'), block_a))
+        self.assertTrue(evaluate_predicate(parse_predicate('all(.empty; .type == "function_call")'), block_b))

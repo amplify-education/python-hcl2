@@ -401,14 +401,15 @@ def _resolve_accessor(  # pylint: disable=too-many-return-statements
 
     # Apply index
     if accessor.index is not None:
-        if isinstance(current, (list, tuple)):
-            if 0 <= accessor.index < len(current):
-                current = current[accessor.index]
-            else:
-                return None
-        elif hasattr(current, "__getitem__"):
+        indexable = current if isinstance(current, (list, tuple)) else _unwrap_view(current)
+        if isinstance(indexable, (list, tuple)):
             try:
-                current = current[accessor.index]
+                current = indexable[accessor.index]
+            except IndexError:
+                return None
+        elif hasattr(indexable, "__getitem__"):
+            try:
+                current = indexable[accessor.index]
             except (IndexError, KeyError):
                 return None
         else:
@@ -425,6 +426,22 @@ def _resolve_accessor(  # pylint: disable=too-many-return-statements
             current = _apply_accessor_builtin(accessor.builtin, current)
 
     return current
+
+
+def _unwrap_view(value: Any) -> Any:
+    """Unwrap AttributeView and ExprTermRule wrappers to the inner view."""
+    from hcl2.query._base import NodeView, view_for
+    from hcl2.query.attributes import AttributeView
+    from hcl2.rules.expressions import ExprTermRule
+
+    if isinstance(value, AttributeView):
+        value = value.value_node
+    while isinstance(value, NodeView) and isinstance(value._node, ExprTermRule):
+        inner = value._node.expression
+        if inner is None:
+            break
+        value = view_for(inner)
+    return value
 
 
 def _unwrap_attribute(value: Any) -> Any:
@@ -447,10 +464,7 @@ def _coerce_str(value: Any) -> str:
 
     value = _unwrap_attribute(value)
     if isinstance(value, NodeView):
-        dict_val = value.to_dict()
-        if isinstance(dict_val, str):
-            return dict_val
-        return str(dict_val)
+        value = value.to_dict()
     if isinstance(value, str):
         # Strip surrounding quotes from serialized HCL strings
         if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
@@ -562,13 +576,19 @@ def _evaluate_has(key: str, target: Any) -> bool:
 
 def _evaluate_any_all(pred: Union[AnyExpr, AllExpr], target: Any) -> bool:
     """Evaluate ``any(accessor; predicate)`` or ``all(accessor; predicate)``."""
+    from hcl2.query.containers import TupleView
+
     resolved = _resolve_accessor(pred.accessor, target)
     if resolved is None:
         return isinstance(pred, AllExpr)  # all() on empty is True, any() is False
 
     # Ensure we iterate over a list
     if not isinstance(resolved, list):
-        resolved = [resolved]
+        unwrapped = _unwrap_view(resolved)
+        if isinstance(unwrapped, TupleView):
+            resolved = unwrapped.elements
+        else:
+            resolved = [resolved]
 
     check = all if isinstance(pred, AllExpr) else any
     return check(evaluate_predicate(pred.predicate, item) for item in resolved)
