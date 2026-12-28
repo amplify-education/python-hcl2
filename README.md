@@ -64,12 +64,21 @@ with open("output.tf", "w") as f:
 
 **Building HCL from scratch:**
 
+`Builder` uses the same representation as `hcl2.loads`. Keep the HCL double quotes
+in string literals and use `${...}` for an expression. This example assumes
+`data.aws_ami.ubuntu` is defined elsewhere.
+
 ```python
 import hcl2
 
 doc = hcl2.Builder()
-res = doc.block("resource", labels=["aws_instance", "web"], ami="abc-123", instance_type="t2.micro")
-res.block("tags", Name="HelloWorld")
+doc.block(
+    "resource",
+    labels=['"aws_instance"', '"web"'],
+    ami="${data.aws_ami.ubuntu.id}",
+    instance_type='"t2.micro"',
+    tags={"Name": '"HelloWorld"'},
+)
 
 hcl_string = hcl2.dumps(doc.build())
 ```
