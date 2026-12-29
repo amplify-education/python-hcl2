@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - With `force_operation_parentheses`, a negative number nested in an operation is parenthesised
   whatever its length: `2 * -42` and `2 * -4.5` now give `2 * (-42)` and `2 * (-4.5)`, as `2 * -4`
-  already did. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+  already did. Thanks, @thekuddlekoala
+  ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
 - The `regex` package is no longer a dependency; `lark` is the only runtime requirement.
   Thanks, @livingstaccato ([#346](https://github.com/amplify-education/python-hcl2/pull/346))
 - A heredoc written as a function argument or an operand now loads as the heredoc itself:
@@ -41,20 +42,33 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- `hq` `select()` on a block compares an attribute's value: `.count > 2` raised a `TypeError` and
+  `.count == 3`, `.ami | test("^ami-[0-9]+")` and `.ami | startswith("ami-")` matched nothing,
+  because the accessor gave the whole `{"ami": ...}` mapping. Thanks, @1AbdullahButt
+  ([#372](https://github.com/amplify-education/python-hcl2/pull/372))
+- `hq` honours `~` and `[select(...)]` on a path segment that matches a block label, as in the
+  documented `resource.aws_instance~[select(.ami | test("^ami-[0-9]+"))]`: the predicate was ignored
+  and every block matched, and `~` did not skip the remaining labels. Thanks, @1AbdullahButt
+  ([#373](https://github.com/amplify-education/python-hcl2/pull/373))
+- The documented `Builder` example ("Building HCL from scratch") produces valid Terraform: its
+  `tags` map and string values came out unquoted. Thanks, @princsh
+  ([#301](https://github.com/amplify-education/python-hcl2/issues/301))
 - `dumps` no longer raises `AttributeError` when an object inside an expression has an operation as a
   value, as in `merge({ a = var.b ? 1 : 2 }, var.c)` or `jsonencode({ a = var.b == "x" })`.
-  ([#376](https://github.com/amplify-education/python-hcl2/pull/376))
+  Thanks, @JakeStabTavern ([#376](https://github.com/amplify-education/python-hcl2/pull/376))
 - `hq` now accepts the jq-style `.[*]`, `.[N]` and `.[select(...)]` after a recursive-descent
-  segment too: `*..function_call:*.[*]` failed with `Invalid path segment: '[*]'`.
+  segment too: `*..function_call:*.[*]` failed with `Invalid path segment: '[*]'`. Thanks,
+  @youdie006 ([#374](https://github.com/amplify-education/python-hcl2/pull/374))
 - A subtraction written without a space after the minus parses whatever the length of the number.
   `32-20`, `var.x -10` and `32-1.5` raised `UnexpectedToken`, and `-1-2.5` raised `ValueError`, while
-  `32-2` and `32 - 20` worked. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
-- Stacked unary operators such as `!!var.x` and `!-1` parse.
+  `32-2` and `32 - 20` worked. Thanks, @thekuddlekoala
+  ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- Stacked unary operators such as `!!var.x` and `!-1` parse. Thanks, @thekuddlekoala
   ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
 - Reconstructing a parsed document (`parse_to_tree` → `transform` → `reconstruct`) keeps the space before
   an inline `#` or `//` comment and the indentation of the line after a `#` or `//` comment:
   `foo = "bar" # Foo` came back as `foo = "bar"# Foo` and the next line lost its indentation.
-  ([#278](https://github.com/amplify-education/python-hcl2/issues/278))
+  Thanks, @sujal712 ([#278](https://github.com/amplify-education/python-hcl2/issues/278))
 - With `strip_string_quotes`, `$${` and `%%{` resolve to the literal `${` and `%{` they escape, in
   quoted strings and heredocs: `"$${esc}"` gives `${esc}`, as Terraform evaluates it, not `$${esc}`.
   Thanks, @livingstaccato ([#336](https://github.com/amplify-education/python-hcl2/issues/336))
@@ -88,15 +102,16 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   no longer split inside the string, `"x.[]y"` is no longer rewritten to `"x[*]y"`, and a string
   ending in an escaped backslash no longer swallows the `|` after it. Thanks, @deadmigisnow
   ([#386](https://github.com/amplify-education/python-hcl2/pull/386))
-- `hq` predicate evaluation unwraps `AttributeView` and `ExprTermRule` wrappers when indexing or
-  running `any()`/`all()` on tuple attributes (including negative indices on sequences and empty
-  tuples), and strips surrounding quotes from `NodeView` string values in functions such as
-  `startswith()`, `endswith()`, and `test()`.
-  ([#390](https://github.com/amplify-education/python-hcl2/pull/390))
-- `hq --diff` and `jsontohcl2 --semantic-diff` distinguish booleans from numbers (`true` vs `1`,
-  `false` vs `0`) instead of treating them as equal, and `hq --diff --json` preserves `null` values
-  for added, removed, and changed entries instead of dropping `"left"`/`"right"` keys when `None`.
+- `hq --diff` and `jsontohcl2 --semantic-diff` tell booleans from numbers: `true` -> `1` and
+  `false` -> `0` reported no difference. `hq --diff --json` keeps a `null` value as `"left": null` or
+  `"right": null` instead of dropping the key. Thanks, @deadmigisnow
   ([#389](https://github.com/amplify-education/python-hcl2/pull/389))
+- `hq` `select()` predicates work on list values: `.ports[0] == 80`,
+  `.tags.list[0] | startswith("web")` and `any(.items; ...)` / `all(.items; ...)` on a list
+  attribute matched nothing, and `all()` over an empty list was false. Negative indices such as
+  `.ports[-1]` work too, and string functions strip the quotes from a nested string value as they
+  do from a top-level one. Thanks, @deadmigisnow
+  ([#390](https://github.com/amplify-education/python-hcl2/pull/390))
 
 ## \[8.3.0\] - 2026-12-16
 
