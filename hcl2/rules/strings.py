@@ -7,7 +7,7 @@ from typing import Any, List, Optional, Set, Tuple, Union
 from lark.tree import Meta
 
 from hcl2.rules.abstract import LarkRule
-from hcl2.rules.directives import _insert_strip_optionals
+from hcl2.rules.directives import insert_strip_optionals
 from hcl2.rules.expressions import ExpressionRule
 from hcl2.rules.tokens import (
     DBLQUOTE,
@@ -157,7 +157,7 @@ class InterpolationRule(LarkRule):
         # interpolation, exactly as they do beside a directive: OpenTofu
         # evaluates `"a ${~ "b"} c"` to `ab c`. A missing marker is a None
         # placeholder, so the expression keeps one index either way.
-        _insert_strip_optionals(children, [1, 3])
+        insert_strip_optionals(children, [1, 3])
         super().__init__(children, meta)
 
     @staticmethod
@@ -365,11 +365,6 @@ class HeredocTrimTemplateRule(HeredocTemplateRule):
     def lark_name() -> str:
         """Return the grammar rule name."""
         return "heredoc_template_trim"
-
-    @staticmethod
-    def _dedent(body: str) -> List[str]:
-        """Split *body* into lines and remove the common leading whitespace."""
-        return "".join(chunk for _, chunk in _body_spans(body, True)).split("\n")
 
 
 class TemplateStringRule(LarkRule):

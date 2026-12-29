@@ -23,7 +23,7 @@ from hcl2.rules.expressions import (
 )
 from hcl2.rules.for_expressions import ForIntroRule, ForObjectExprRule, ForTupleExprRule
 from hcl2.rules.literal_rules import IdentifierRule, LiteralValueRule
-from hcl2.rules.strings import StringRule
+from hcl2.rules.strings import InterpolationRule, StringRule
 
 
 class HCLReconstructor:
@@ -96,7 +96,7 @@ class HCLReconstructor:
                 and self._token_before_last_name == tokens.INTERP_START.lark_name()
             ):
                 return True
-            if token_type == strip and parent_rule_name == "interpolation":
+            if token_type == strip and parent_rule_name == InterpolationRule.lark_name():
                 return self._last_token_name != tokens.INTERP_START.lark_name()
 
             # Space before a comment that follows code on the same line.

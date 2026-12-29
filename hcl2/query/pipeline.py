@@ -1,9 +1,9 @@
 """Pipeline operator for chaining query stages."""
 
 from dataclasses import dataclass
-from typing import Any, List, Tuple
+from typing import Any, Iterator, List, Tuple
 
-from hcl2.query.path import PathSegment, QuerySyntaxError, parse_path
+from hcl2.query.path import PathSegment, QuerySyntaxError, parse_path, skip_quoted_string
 
 
 @dataclass(frozen=True)
@@ -54,66 +54,42 @@ def split_pipeline(query_str: str) -> List[str]:
 
     Raises :class:`QuerySyntaxError` on empty stages.
     """
-    stages: List[str] = []
-    current: List[str] = []
-    bracket_depth = 0
-    paren_depth = 0
-    brace_depth = 0
-    in_string = False
-    escaped = False
-
-    for char in query_str:
-        if in_string:
-            current.append(char)
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                in_string = False
-            continue
-
-        if char == '"':
-            in_string = True
-            current.append(char)
-        elif char == "[":
-            bracket_depth += 1
-            current.append(char)
-        elif char == "]":
-            bracket_depth -= 1
-            current.append(char)
-        elif char == "(":
-            paren_depth += 1
-            current.append(char)
-        elif char == ")":
-            paren_depth -= 1
-            current.append(char)
-        elif char == "{":
-            brace_depth += 1
-            current.append(char)
-        elif char == "}":
-            brace_depth -= 1
-            current.append(char)
-        elif char == "|" and bracket_depth == 0 and paren_depth == 0 and brace_depth == 0:
-            stage = "".join(current).strip()
-            if not stage:
-                raise QuerySyntaxError("Empty stage in pipeline")
-            stages.append(stage)
-            current = []
-        else:
-            current.append(char)
-
-    # Final stage
-    tail = "".join(current).strip()
-    if not tail and stages:
-        raise QuerySyntaxError("Empty stage in pipeline")
-    if tail:
-        stages.append(tail)
-
-    if not stages:
+    stages = [stage.strip() for stage in _split_top_level(query_str, "|")]
+    if stages == [""]:
         raise QuerySyntaxError("Empty pipeline")
-
+    if "" in stages:
+        raise QuerySyntaxError("Empty stage in pipeline")
     return stages
+
+
+def _top_level_indexes(text: str, targets: str) -> Iterator[int]:
+    """Yield the index of each character in *targets* outside quotes and brackets."""
+    depths = {"[": 0, "(": 0, "{": 0}
+    openers = {"]": "[", ")": "(", "}": "{"}
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if char == '"':
+            i = skip_quoted_string(text, i)
+            continue
+        if char in depths:
+            depths[char] += 1
+        elif char in openers:
+            depths[openers[char]] -= 1
+        elif char in targets and not any(depths.values()):
+            yield i
+        i += 1
+
+
+def _split_top_level(text: str, separator: str) -> List[str]:
+    """Split *text* on each *separator* outside quotes and brackets."""
+    pieces = []
+    start = 0
+    for index in _top_level_indexes(text, separator):
+        pieces.append(text[start:index])
+        start = index + 1
+    pieces.append(text[start:])
+    return pieces
 
 
 def classify_stage(stage_str: str) -> Any:
@@ -162,85 +138,7 @@ def classify_stage(stage_str: str) -> Any:
 
 def _split_construct_fields(inner: str) -> List[str]:
     """Split the inner part of ``{...}`` on commas, respecting brackets, parens, and quotes."""
-    fields: List[str] = []
-    current: List[str] = []
-    bracket_depth = 0
-    paren_depth = 0
-    in_string = False
-    escaped = False
-
-    for char in inner:
-        if in_string:
-            current.append(char)
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                in_string = False
-            continue
-
-        if char == '"':
-            in_string = True
-            current.append(char)
-        elif char == "[":
-            bracket_depth += 1
-            current.append(char)
-        elif char == "]":
-            bracket_depth -= 1
-            current.append(char)
-        elif char == "(":
-            paren_depth += 1
-            current.append(char)
-        elif char == ")":
-            paren_depth -= 1
-            current.append(char)
-        elif char == "," and bracket_depth == 0 and paren_depth == 0:
-            field = "".join(current).strip()
-            if field:
-                fields.append(field)
-            current = []
-        else:
-            current.append(char)
-
-    tail = "".join(current).strip()
-    if tail:
-        fields.append(tail)
-
-    return fields
-
-
-def _find_top_level_colon(field: str) -> int:
-    """Return index of the first ``:`` outside brackets, parens, and quotes, or -1."""
-    bracket_depth = 0
-    paren_depth = 0
-    in_string = False
-    escaped = False
-
-    for i, char in enumerate(field):
-        if in_string:
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                in_string = False
-            continue
-
-        if char == '"':
-            in_string = True
-        elif char == "[":
-            bracket_depth += 1
-        elif char == "]":
-            bracket_depth -= 1
-        elif char == "(":
-            paren_depth += 1
-        elif char == ")":
-            paren_depth -= 1
-        elif char == ":" and bracket_depth == 0 and paren_depth == 0:
-            return i
-
-    return -1
+    return [field.strip() for field in _split_top_level(inner, ",") if field.strip()]
 
 
 def _parse_construct(inner: str) -> List[Tuple[str, List[PathSegment]]]:
@@ -251,7 +149,7 @@ def _parse_construct(inner: str) -> List[Tuple[str, List[PathSegment]]]:
 
     result: List[Tuple[str, List[PathSegment]]] = []
     for field in raw_fields:
-        colon_idx = -1 if field.startswith(".") else _find_top_level_colon(field)
+        colon_idx = -1 if field.startswith(".") else next(_top_level_indexes(field, ":"), -1)
         if colon_idx != -1:
             # Renamed: key: .path
             key = field[:colon_idx].strip()

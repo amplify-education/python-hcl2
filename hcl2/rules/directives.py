@@ -38,7 +38,7 @@ def _strip_suffix(is_strip: bool) -> str:
     return " ~" if is_strip else " "
 
 
-def _insert_strip_optionals(children: List, indexes: List[int]):
+def insert_strip_optionals(children: List, indexes: List[int]):
     """Insert None placeholders at positions where optional STRIP_MARKER may appear."""
     for index in sorted(indexes):
         try:
@@ -63,7 +63,7 @@ class TemplateIfStartRule(LarkRule):
     ]
 
     def __init__(self, children, meta: Optional[Meta] = None):
-        _insert_strip_optionals(children, [1, 4])
+        insert_strip_optionals(children, [1, 4])
         super().__init__(children, meta)
 
     @staticmethod
@@ -107,7 +107,7 @@ class TemplateElseRule(LarkRule):
     ]
 
     def __init__(self, children, meta: Optional[Meta] = None):
-        _insert_strip_optionals(children, [1, 3])
+        insert_strip_optionals(children, [1, 3])
         super().__init__(children, meta)
 
     @staticmethod
@@ -144,7 +144,7 @@ class TemplateEndifRule(LarkRule):
     ]
 
     def __init__(self, children, meta: Optional[Meta] = None):
-        _insert_strip_optionals(children, [1, 3])
+        insert_strip_optionals(children, [1, 3])
         super().__init__(children, meta)
 
     @staticmethod
@@ -198,7 +198,7 @@ class TemplateForStartRule(LarkRule):
           [0:DIRECTIVE_START, 1:STRIP?, 2:FOR, 3:id, 4:COMMA?, 5:id?, 6:IN, 7:expr, 8:STRIP?, 9:RBRACE]
         """
         # Step 1: Insert strip_open placeholder at position 1
-        _insert_strip_optionals(children, [1])
+        insert_strip_optionals(children, [1])
 
         # Step 2: Handle optional comma + second identifier
         # After step 1, FOR is at index 2, first identifier at 3.
@@ -215,7 +215,7 @@ class TemplateForStartRule(LarkRule):
             children.insert(5, None)
 
         # Step 3: Insert strip_close placeholder at position 8
-        _insert_strip_optionals(children, [8])
+        insert_strip_optionals(children, [8])
 
     @staticmethod
     def lark_name() -> str:
@@ -271,7 +271,7 @@ class TemplateEndforRule(LarkRule):
     ]
 
     def __init__(self, children, meta: Optional[Meta] = None):
-        _insert_strip_optionals(children, [1, 3])
+        insert_strip_optionals(children, [1, 3])
         super().__init__(children, meta)
 
     @staticmethod
