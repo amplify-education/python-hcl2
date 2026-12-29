@@ -11,6 +11,18 @@
       "empty": "\"<<EOF\nEOF\"",
       "empty_trimmed": "\"<<-EOF\n  EOF\"",
       "blank_line_only": "\"<<EOF\n\nEOF\"",
+      "interp_quotes": "\"<<EOF\n${upper(\"a\")} \"b\"\nEOF\"",
+      "nested_braces": "\"<<EOF\n${lookup({k = \"}\"}, \"k\")}\nEOF\"",
+      "escaped_sigil": "\"<<EOF\ncost $${price} and %%{tag}\nEOF\"",
+      "multiline_interp": "\"<<EOF\na ${join(\",\",\n  [\"x\", \"y\"])}\nEOF\"",
+      "strip_marker": "\"<<EOF\n%{ for s in [\"a\", \"b\"] ~}\n- ${s}\n%{ endfor ~}\nEOF\"",
+      "in_list": [
+        "\"<<EOF\nitem\nEOF\"",
+        "\"after\""
+      ],
+      "in_object": {
+        "k": "\"<<EOF\nv\nEOF\""
+      },
       "after_empty": "\"still parsed\"",
       "__is_block__": true
     }

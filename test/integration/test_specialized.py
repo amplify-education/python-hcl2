@@ -270,6 +270,7 @@ class TestHeredocs(TestCase):
     2. HCL with heredocs → JSON (preserve_heredocs=False, newlines escaped)
     3. Flattened JSON → HCL (strings_to_heredocs=True restores multiline)
     4. Full round-trip: flatten → restore → reparse → reflatten matches
+    5. JSON → HCL with heredocs_to_strings=True writes values as quoted strings
     """
 
     maxDiff = None
@@ -319,3 +320,18 @@ class TestHeredocs(TestCase):
             flattened,
             "Flatten → restore → reflatten did not produce identical JSON",
         )
+
+    def test_heredocs_to_strings(self):
+        """JSON → HCL with heredocs_to_strings=True quotes every heredoc that has a quoted spelling."""
+        preserved = json.loads(self._load_special("heredocs_preserved", ".json"))
+        d_opts = DeserializerOptions(heredocs_to_strings=True)
+        actual = _deserialize_and_reconstruct_with_options(preserved, d_opts)
+        expected = self._load_special("heredocs_as_strings", ".tf")
+        self.assertMultiLineEqual(actual, expected)
+
+    def test_heredocs_to_strings_keeps_values(self):
+        """Quoting the heredocs leaves every value as the original heredoc's."""
+        as_strings = self._load_special("heredocs_as_strings", ".tf")
+        actual = _parse_and_serialize(as_strings, options=self._FLATTEN_OPTIONS)
+        expected = json.loads(self._load_special("heredocs_flattened", ".json"))
+        self.assertEqual(actual, expected)

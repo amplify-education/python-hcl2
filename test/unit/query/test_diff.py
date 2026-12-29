@@ -73,6 +73,21 @@ class TestDiffDicts(TestCase):
         self.assertEqual(kinds["c"], "removed")
         self.assertEqual(kinds["d"], "added")
 
+    def test_bool_distinct_from_numbers(self):
+        entries = diff_dicts(
+            {"a": True, "b": False, "c": True, "d": False, "e": True},
+            {"a": 1, "b": 0, "c": 1.0, "d": 0.0, "e": True},
+        )
+        self.assertEqual(
+            entries,
+            [
+                DiffEntry(path="a", kind="changed", left=True, right=1),
+                DiffEntry(path="b", kind="changed", left=False, right=0),
+                DiffEntry(path="c", kind="changed", left=True, right=1.0),
+                DiffEntry(path="d", kind="changed", left=False, right=0.0),
+            ],
+        )
+
 
 class TestFormatDiffText(TestCase):
     def test_empty(self):
@@ -107,3 +122,21 @@ class TestFormatDiffJson(TestCase):
         self.assertEqual(len(data), 2)
         self.assertEqual(data[0]["kind"], "added")
         self.assertEqual(data[1]["kind"], "removed")
+
+    def test_preserves_null_values(self):
+        entries = [
+            DiffEntry(path="a", kind="added", right=None),
+            DiffEntry(path="b", kind="removed", left=None),
+            DiffEntry(path="c", kind="changed", left=None, right=1),
+            DiffEntry(path="d", kind="changed", left=1, right=None),
+        ]
+        data = json.loads(format_diff_json(entries))
+        self.assertEqual(
+            data,
+            [
+                {"path": "a", "kind": "added", "right": None},
+                {"path": "b", "kind": "removed", "left": None},
+                {"path": "c", "kind": "changed", "left": None, "right": 1},
+                {"path": "d", "kind": "changed", "left": 1, "right": None},
+            ],
+        )
