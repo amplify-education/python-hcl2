@@ -88,6 +88,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   no longer split inside the string, `"x.[]y"` is no longer rewritten to `"x[*]y"`, and a string
   ending in an escaped backslash no longer swallows the `|` after it. Thanks, @deadmigisnow
   ([#386](https://github.com/amplify-education/python-hcl2/pull/386))
+- `hq` predicate evaluation unwraps `AttributeView` and `ExprTermRule` wrappers when indexing or
+  running `any()`/`all()` on tuple attributes (including negative indices on sequences and empty
+  tuples), and strips surrounding quotes from `NodeView` string values in functions such as
+  `startswith()`, `endswith()`, and `test()`.
+  ([#390](https://github.com/amplify-education/python-hcl2/pull/390))
 - `hq --diff` and `jsontohcl2 --semantic-diff` distinguish booleans from numbers (`true` vs `1`,
   `false` vs `0`) instead of treating them as equal, and `hq --diff --json` preserves `null` values
   for added, removed, and changed entries instead of dropping `"left"`/`"right"` keys when `None`.
