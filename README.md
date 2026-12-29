@@ -44,10 +44,9 @@ pipx install python-hcl2
 
 python-hcl2 follows [Semantic Versioning](https://semver.org/), applied as follows:
 
-- **Major** releases change what `load`/`loads` return or what `dump`/`dumps` accept for ordinary
-  documents, or drop support for an HCL construct: 3.0.0 stopped wrapping block attributes in
-  lists, 7.0.0 dropped interpolations nested more than twice, and 8.0.0 kept the quotes on string
-  values (see the [migration guide](docs/06_migrating_to_v8.md)).
+- **Major** releases mark a significant change in the library's capabilities or in how it
+  represents HCL, and come with upgrade notes such as the
+  [v8 migration guide](docs/06_migrating_to_v8.md).
 - **Minor** releases add features and options. They may also:
   - correct output that was wrong, such as HCL that Terraform or OpenTofu rejects or values that
     differ from what they evaluate, even when the default output changes (8.3.0, 8.4.0);
