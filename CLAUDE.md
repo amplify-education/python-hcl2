@@ -200,6 +200,14 @@ Hooks are defined in `.pre-commit-config.yaml` (includes ruff, mypy, and others)
 - Ensure **mypy** passes.
 - End files with a newline; strip trailing whitespace (except under `test/integration/(hcl2_reconstructed|specialized)/`).
 
+## Versioning
+
+The release policy is the **Versioning** section of `README.md`. When a change alters behaviour:
+
+- A fix whose corrected output differs from the old default ships as a fix in a minor release; its changelog entry goes under `Changed`.
+- Any other intentional change to the default output goes behind an opt-in option (an options dataclass field or a CLI flag). The default flips only in a major release.
+- Mark changelog entries for anything that breaks existing code as **Breaking**.
+
 ## Keeping Docs Current
 
 Update this file when architecture, modules, API surface, or testing conventions change. Also update `README.md` and the docs in `docs/` (`01_getting_started.md`, `02_querying.md`, `03_advanced_api.md`, `04_hq.md`, `05_hq_examples.md`) when changes affect the public API, CLI flags, or option fields.
