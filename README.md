@@ -40,6 +40,24 @@ To install the CLI tools (`hcl2tojson`, `jsontohcl2`, `hq`) globally without aff
 pipx install python-hcl2
 ```
 
+### Versioning
+
+python-hcl2 follows [Semantic Versioning](https://semver.org/), with two clarifications about
+what can change in a minor release:
+
+- **Fixes to incorrect output.** When python-hcl2 produced output that was wrong, such as HCL
+  that Terraform or OpenTofu rejects or values that differ from what they evaluate, the
+  correction ships in a minor or patch release, even if code relied on the old output. If
+  the default output changes, the changelog lists it under `Changed`.
+- **Security fixes.** A security fix may restrict or change behaviour in a minor release, so
+  that it reaches everyone on the current major version. Such changelog entries are marked
+  **Breaking**.
+
+Any other intentional change to behaviour or output is introduced behind an opt-in option
+first; its default changes only in the next major release. A range such as
+`python-hcl2~=8.4` therefore receives every fix; read the `Changed` and `Security` sections of
+the [changelog](CHANGELOG.md) when upgrading.
+
 ### Usage
 
 **HCL2 to Python dict:**
