@@ -42,21 +42,26 @@ pipx install python-hcl2
 
 ### Versioning
 
-python-hcl2 follows [Semantic Versioning](https://semver.org/), with two clarifications about
-what can change in a minor release:
+python-hcl2 follows [Semantic Versioning](https://semver.org/), applied as follows:
 
-- **Fixes to incorrect output.** When python-hcl2 produced output that was wrong, such as HCL
-  that Terraform or OpenTofu rejects or values that differ from what they evaluate, the
-  correction ships in a minor or patch release, even if code relied on the old output. If
-  the default output changes, the changelog lists it under `Changed`.
-- **Security fixes.** A security fix may restrict or change behaviour in a minor release, so
-  that it reaches everyone on the current major version. Such changelog entries are marked
-  **Breaking**.
+- **Major** releases change what `load`/`loads` return or what `dump`/`dumps` accept for ordinary
+  documents, or drop support for an HCL construct: 3.0.0 stopped wrapping block attributes in
+  lists, 7.0.0 dropped interpolations nested more than twice, and 8.0.0 kept the quotes on string
+  values (see the [migration guide](docs/06_migrating_to_v8.md)).
+- **Minor** releases add features and options. They may also:
+  - correct output that was wrong, such as HCL that Terraform or OpenTofu rejects or values that
+    differ from what they evaluate, even when the default output changes (8.3.0, 8.4.0);
+  - change advanced APIs, such as rule classes, `SerializationContext` or module paths, with the
+    changelog entry marked **Breaking for** the code affected (8.2.0);
+  - drop Python versions past their end of life; pip keeps those interpreters on the last release
+    that supports them (8.1.0, 8.3.0);
+  - ship a security fix that restricts behaviour, marked **Breaking** (8.4.0).
+- **Patch** releases fix bugs without changing documented behaviour.
 
-Any other intentional change to behaviour or output is introduced behind an opt-in option
-first; its default changes only in the next major release. A range such as
-`python-hcl2~=8.4` therefore receives every fix; read the `Changed` and `Security` sections of
-the [changelog](CHANGELOG.md) when upgrading.
+Any other intentional change to the default output is introduced behind an opt-in option first;
+its default changes only in the next major release. A range such as `python-hcl2~=8.4` therefore
+receives every fix; read the `Changed` and `Security` sections of the [changelog](CHANGELOG.md)
+when upgrading.
 
 ### Usage
 
