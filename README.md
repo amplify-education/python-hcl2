@@ -47,14 +47,10 @@ python-hcl2 follows [Semantic Versioning](https://semver.org/), applied as follo
 - **Major** releases mark a significant change in the library's capabilities or in how it
   represents HCL, and come with upgrade notes such as the
   [v8 migration guide](docs/06_migrating_to_v8.md).
-- **Minor** releases add features and options. They may also:
-  - correct output that was wrong, such as HCL that Terraform or OpenTofu rejects or values that
-    differ from what they evaluate, even when the default output changes (8.3.0, 8.4.0);
-  - change advanced APIs, such as rule classes, `SerializationContext` or module paths, with the
-    changelog entry marked **Breaking for** the code affected (8.2.0);
-  - drop Python versions past their end of life; pip keeps those interpreters on the last release
-    that supports them (8.1.0, 8.3.0);
-  - ship a security fix that restricts behaviour, marked **Breaking** (8.4.0).
+- **Minor** releases add features and options. They may also correct output that was wrong
+  (even when that changes the default output), adjust advanced or internal APIs, drop Python
+  versions past their end of life, or restrict behaviour for security. Changelog entries mark
+  anything that breaks existing code as **Breaking**.
 - **Patch** releases fix bugs without changing documented behaviour.
 
 Any other intentional change to the default output is introduced behind an opt-in option first;
