@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `32-2` and `32 - 20` worked. ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
 - Stacked unary operators such as `!!var.x` and `!-1` parse.
   ([#377](https://github.com/amplify-education/python-hcl2/pull/377))
+- A function name may have any number of namespaces, as in HCL. `core::alltrue(x)`, as in Terraform
+  policies, raised `UnexpectedToken`; only `provider::aws::arn_parse(x)` with exactly two parsed.
+  ([#394](https://github.com/amplify-education/python-hcl2/pull/394))
 - Reconstructing a parsed document (`parse_to_tree` → `transform` → `reconstruct`) keeps the space before
   an inline `#` or `//` comment and the indentation of the line after a `#` or `//` comment:
   `foo = "bar" # Foo` came back as `foo = "bar"# Foo` and the next line lost its indentation.

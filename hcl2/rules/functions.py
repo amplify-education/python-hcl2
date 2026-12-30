@@ -61,9 +61,9 @@ class ArgumentsRule(InlineCommentMixIn):
 class FunctionCallRule(InlineCommentMixIn):
     """Rule for function call expressions (e.g. func(args))."""
 
+    # The name has one more identifier for each namespace, as in `provider::aws::arn_parse`.
     _children_layout: Tuple[
         IdentifierRule,
-        Optional[IdentifierRule],
         Optional[IdentifierRule],
         LPAR,
         Optional[NewLineOrCommentRule],

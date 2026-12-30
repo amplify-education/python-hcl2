@@ -250,7 +250,7 @@ heredoc_template : HEREDOC_TEMPLATE
 heredoc_template_trim : HEREDOC_TEMPLATE_TRIM
 
 // Functions
-function_call : identifier (COLONS identifier COLONS identifier)? LPAR new_line_or_comment? arguments? new_line_or_comment? RPAR
+function_call : identifier (COLONS identifier)* LPAR new_line_or_comment? arguments? new_line_or_comment? RPAR
 arguments : (expression (new_line_or_comment? COMMA new_line_or_comment? expression)* (COMMA | ELLIPSIS)? new_line_or_comment?)
 
 // Indexing and attribute access
