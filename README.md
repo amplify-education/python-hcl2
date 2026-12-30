@@ -40,6 +40,24 @@ To install the CLI tools (`hcl2tojson`, `jsontohcl2`, `hq`) globally without aff
 pipx install python-hcl2
 ```
 
+### Versioning
+
+python-hcl2 follows [Semantic Versioning](https://semver.org/), applied as follows:
+
+- **Major** releases mark a significant change in the library's capabilities or in how it
+  represents HCL, and come with upgrade notes such as the
+  [v8 migration guide](docs/06_migrating_to_v8.md).
+- **Minor** releases add features and options. They may also correct output that was wrong
+  (even when that changes the default output), adjust advanced or internal APIs, drop Python
+  versions past their end of life, or restrict behaviour for security. Changelog entries mark
+  anything that breaks existing code as **Breaking**.
+- **Patch** releases fix bugs without changing documented behaviour.
+
+Any other intentional change to the default output is introduced behind an opt-in option first;
+its default changes only in the next major release. A range such as `python-hcl2~=8.4` therefore
+receives every fix; read the `Changed` and `Security` sections of the [changelog](CHANGELOG.md)
+when upgrading.
+
 ### Usage
 
 **HCL2 to Python dict:**
