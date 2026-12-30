@@ -122,6 +122,7 @@ class BlockRule(LarkRule):
     _children_layout: Tuple[
         IdentifierRule,
         Optional[Union[IdentifierRule, StringRule]],
+        Optional[NewLineOrCommentRule],
         LBRACE,
         BodyRule,
         RBRACE,
@@ -130,7 +131,10 @@ class BlockRule(LarkRule):
     def __init__(self, children, meta: Optional[Meta] = None):
         super().__init__(children, meta)
 
-        *self._labels, self._body = [child for child in children if not isinstance(child, LarkToken)]
+        # A line break or a comment before the brace is not a label.
+        *self._labels, self._body = [
+            child for child in children if not isinstance(child, (LarkToken, NewLineOrCommentRule))
+        ]
 
     @staticmethod
     def lark_name() -> str:
@@ -150,6 +154,15 @@ class BlockRule(LarkRule):
     def serialize(self, options=SerializationOptions(), context=SerializationContext()) -> Any:
         """Serialize to a nested dict with labels as keys."""
         result = self._body.serialize(options, context)
+        if options.with_comments:
+            comments = [
+                comment
+                for child in self._children
+                if isinstance(child, NewLineOrCommentRule)
+                for comment in child.to_list() or []
+            ]
+            if comments:
+                result["__comments__"] = comments + result.get("__comments__", [])
         if options.explicit_blocks:
             result.update({IS_BLOCK: True})
         if options.with_meta:

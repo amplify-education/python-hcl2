@@ -59,6 +59,27 @@ class TestLoads(TestCase):
         result = loads(BLOCK_HCL)
         self.assertIn("resource", result)
 
+    def test_line_break_or_comment_before_block_brace(self):
+        block = 'resource "a" "b"%s{\n  c = 1\n}\n'
+        plain = loads(block % " ")
+        for between, comments in (
+            ("\n", []),
+            (" /* note */ ", ["note"]),
+            (" /* two\n lines */ ", ["two\n lines"]),
+            (" # note\n", ["note"]),
+            (" // note\n", ["note"]),
+        ):
+            with self.subTest(between=between):
+                result = loads(block % between)
+                body = result["resource"][0]['"a"']['"b"']
+                self.assertEqual([comment["value"] for comment in body.pop("__comments__", [])], comments)
+                self.assertEqual(result, plain)
+                self.assertEqual(dumps(result), dumps(plain))
+
+    def test_comment_before_block_brace_comes_first(self):
+        body = loads("locals /* one */ { # two\n  a = 1\n}\n")["locals"][0]
+        self.assertEqual(body["__comments__"], [{"value": "one"}, {"value": "two"}])
+
     def test_strip_string_quotes(self):
         result = loads(
             BLOCK_HCL,
