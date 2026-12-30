@@ -97,6 +97,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `false` vs `0`) instead of treating them as equal, and `hq --diff --json` preserves `null` values
   for added, removed, and changed entries instead of dropping `"left"`/`"right"` keys when `None`.
   ([#389](https://github.com/amplify-education/python-hcl2/pull/389))
+- A line break or a comment before the brace of a block is no longer read as a label:
+  `resource "a" "b" /* note */ {` nested the body under an extra `/* note */` key, and a brace on the
+  next line under `"\n"`. Such a comment is now in the `__comments__` of the block, like one after the
+  brace. 7.3.1 read these blocks correctly.
+  ([#393](https://github.com/amplify-education/python-hcl2/pull/393))
 
 ## \[8.3.0\] - 2026-12-16
 
