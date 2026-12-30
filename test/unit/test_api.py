@@ -55,6 +55,21 @@ class TestLoads(TestCase):
         self.assertEqual(body["__start_line__"], 1)
         self.assertEqual(body["__end_line__"], 3)
 
+    def test_function_name_with_any_number_of_namespaces(self):
+        for name in ("max", "core::alltrue", "provider::aws::arn_parse", "a::b::c::d"):
+            for text in (
+                f"x = {name}()\n",
+                f"x = {name}(1, y)\n",
+                f"x = y ? {name}(y) : {name}(z)\n",
+                f'x = "a${{{name}(y)}}b"\n',
+            ):
+                with self.subTest(text=text):
+                    result = loads(text)
+                    value = text[len("x = ") : -1]
+                    self.assertEqual(result, {"x": value if value.startswith('"') else f"${{{value}}}"})
+                    self.assertEqual(dumps(result), text)
+                    self.assertEqual(reconstruct(parses(text)), text)
+
     def test_block_parsing(self):
         result = loads(BLOCK_HCL)
         self.assertIn("resource", result)
