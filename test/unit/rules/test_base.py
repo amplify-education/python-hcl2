@@ -255,6 +255,14 @@ class TestBlockRule(TestCase):
         self.assertIs(block.labels[0], ident)
         self.assertIs(block.body, body)
 
+    def test_labels_skip_line_breaks_and_comments(self):
+        ident = _make_identifier("resource")
+        name = _make_string_rule("example")
+        for text in ("\n", "/* note */", "# note\n"):
+            with self.subTest(text=text):
+                block = _make_block([ident, name, _make_nlc(text)])
+                self.assertEqual(block.labels, [ident, name])
+
     def test_serialize_single_label_empty_body(self):
         block = _make_block([_make_identifier("resource")])
         result = block.serialize()
