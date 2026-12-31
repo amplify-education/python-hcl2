@@ -9,7 +9,11 @@ versions or restrict behaviour for security; see [Versioning](README.md#versioni
 
 ## \[Unreleased\]
 
-- Nothing yet.
+### Fixed
+
+- `jsontohcl2` now allows combining `--fragment` with `--dry-run` (producing the same fragment
+  output on stdout), while continuing to reject `--fragment` with `--diff` and `--semantic-diff`.
+  ([#292](https://github.com/amplify-education/python-hcl2/issues/292))
 
 ## \[8.4.0\] - 2026-12-29
 

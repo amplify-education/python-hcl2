@@ -243,8 +243,8 @@ class TestMutuallyExclusiveModes(TestCase):
                         main()
                     self.assertEqual(cm.exception.code, 2)
 
-    def test_dry_run_and_fragment_rejected(self):
-        """Fix #5: --dry-run and --fragment cannot be combined."""
+    def test_semantic_diff_and_fragment_rejected(self):
+        """--semantic-diff and --fragment cannot be combined."""
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, "test.json")
             _write_file(path, SIMPLE_JSON)
@@ -252,12 +252,32 @@ class TestMutuallyExclusiveModes(TestCase):
             stderr = StringIO()
             with patch(
                 "sys.argv",
-                ["jsontohcl2", "--dry-run", "--fragment", path],
+                ["jsontohcl2", "--semantic-diff", path, "--fragment", path],
             ):
                 with patch("sys.stderr", stderr):
                     with self.assertRaises(SystemExit) as cm:
                         main()
                     self.assertEqual(cm.exception.code, 2)
+
+    def test_dry_run_and_fragment_allowed(self):
+        """--dry-run with --fragment succeeds and emits fragment output."""
+        data = json.dumps({"nested": [{"x": 1, "__is_block__": True}]})
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "test.json")
+            _write_file(path, data)
+
+            fragment_out = StringIO()
+            with patch("sys.argv", ["jsontohcl2", "--fragment", path]):
+                with patch("sys.stdout", fragment_out):
+                    main()
+
+            combined_out = StringIO()
+            with patch("sys.argv", ["jsontohcl2", "--dry-run", "--fragment", path]):
+                with patch("sys.stdout", combined_out):
+                    main()
+
+            self.assertEqual(combined_out.getvalue(), fragment_out.getvalue())
+            self.assertNotIn("__is_block__", combined_out.getvalue())
 
 
 class TestDirectoryWithoutOutput(TestCase):

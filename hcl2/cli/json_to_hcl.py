@@ -148,7 +148,7 @@ def main():  # pylint: disable=too-many-branches,too-many-statements,too-many-lo
         metavar="ORIGINAL",
         help="Show semantic-only diff against ORIGINAL (ignores formatting)",
     )
-    mode_group.add_argument(
+    parser.add_argument(
         "--fragment",
         action="store_true",
         help="Treat input as a JSON fragment (attribute dict, not full HCL "
@@ -214,6 +214,9 @@ def main():  # pylint: disable=too-many-branches,too-many-statements,too-many-lo
     )
 
     args = parser.parse_args()
+    if args.fragment and (args.diff or args.semantic_diff):
+        conflicting = "--diff" if args.diff else "--semantic-diff"
+        parser.error(f"argument --fragment: not allowed with argument {conflicting}")
 
     d_opts = DeserializerOptions(
         object_elements_colon=args.colon_separator,
@@ -332,6 +335,19 @@ def main():  # pylint: disable=too-many-branches,too-many-statements,too-many-lo
                 sys.exit(EXIT_DIFF)
             return
 
+        # --fragment mode: convert JSON fragment to HCL attributes (writes to stdout, so --dry-run is a no-op)
+        if args.fragment:
+            if len(paths) != 1:
+                parser.error("--fragment requires exactly one input file")
+            json_path = paths[0]
+            if json_path == "-":
+                hcl_output = _json_to_hcl_fragment(sys.stdin, d_opts, f_opts)
+            else:
+                with open(json_path, "r", encoding="utf-8") as f:
+                    hcl_output = _json_to_hcl_fragment(f, d_opts, f_opts)
+            sys.stdout.write(hcl_output)
+            return
+
         # --dry-run mode: convert to stdout without writing
         if args.dry_run:
             if len(paths) != 1:
@@ -342,19 +358,6 @@ def main():  # pylint: disable=too-many-branches,too-many-statements,too-many-lo
             else:
                 with open(json_path, "r", encoding="utf-8") as f:
                     hcl_output = _json_to_hcl_string(f, d_opts, f_opts)
-            sys.stdout.write(hcl_output)
-            return
-
-        # --fragment mode: convert JSON fragment to HCL attributes
-        if args.fragment:
-            if len(paths) != 1:
-                parser.error("--fragment requires exactly one input file")
-            json_path = paths[0]
-            if json_path == "-":
-                hcl_output = _json_to_hcl_fragment(sys.stdin, d_opts, f_opts)
-            else:
-                with open(json_path, "r", encoding="utf-8") as f:
-                    hcl_output = _json_to_hcl_fragment(f, d_opts, f_opts)
             sys.stdout.write(hcl_output)
             return
 
