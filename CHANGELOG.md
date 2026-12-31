@@ -9,7 +9,10 @@ versions or restrict behaviour for security; see [Versioning](README.md#versioni
 
 ## \[Unreleased\]
 
-- Nothing yet.
+### Fixed
+
+- Names with non-ASCII letters parse, as the HCL spec allows: `größe = 1`, `local.π` and `名前 {}`
+  raised `UnexpectedToken`.
 
 ## \[8.4.0\] - 2026-12-29
 

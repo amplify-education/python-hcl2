@@ -20,7 +20,10 @@ TRUE : "true"
 FALSE : "false"
 
 // Literals
-NAME : /[a-zA-Z_][a-zA-Z0-9_-]*/
+// The spec's Identifier is `ID_Start (ID_Continue | '-')*`, so any letter may
+// start a name, not only an ASCII one. `\w` holds letters and digits but no
+// combining marks; the range adds the accents of a decomposed `é`.
+NAME : /[^\W\d][\w\u0300-\u036f-]*/
 ESCAPED_INTERPOLATION.2: /\$\$\{[^}]*\}/
 ESCAPED_DIRECTIVE.2: /%%\{[^}]*\}/
 STRING_CHARS.1: /(?:(?!\$\$\{)(?!\$\{)(?!%%\{)(?!%\{)[^"\\]|\\.|(?:\$(?!\$?\{))|(?:%(?!%?\{)))+/

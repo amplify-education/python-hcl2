@@ -2,6 +2,7 @@
 from io import StringIO
 from unittest import TestCase
 
+from lark.exceptions import UnexpectedInput
 from lark.tree import Tree
 
 from hcl2.api import (
@@ -488,6 +489,37 @@ class TestNegativeIntegerLiterals(TestCase):
 
     def test_round_trip_through_dumps(self):
         self.assertEqual(loads(dumps(loads("x = -3\n"))), {"x": -3})
+
+
+class TestNonAsciiIdentifiers(TestCase):
+    """HCL identifiers are Unicode: `ID_Start (ID_Continue | '-')*`."""
+
+    def test_name_in_every_position_round_trips(self):
+        for source, expected in (
+            ("größe = 1\n", {"größe": 1}),
+            ("π = 3.14\n", {"π": 3.14}),
+            ("размер-диска_2 = 1\n", {"размер-диска_2": 1}),
+            ("名前 = 1\n", {"名前": 1}),
+            ("cafe\u0301 = 1\n", {"cafe\u0301": 1}),
+            ("x = local.größe\n", {"x": "${local.größe}"}),
+            ("x = m[*].größe\n", {"x": "${m[*].größe}"}),
+            ('x = "${local.größe}"\n', {"x": '"${local.größe}"'}),
+            ("x = {\n  größe = 1,\n}\n", {"x": {"größe": 1}}),
+            ("x = [\n  for é in m :\n  é\n]\n", {"x": "${[for é in m : é]}"}),
+            ("größe {\n  x = 1\n}\n", {"größe": [{"x": 1, IS_BLOCK: True}]}),
+        ):
+            with self.subTest(source=source):
+                data = loads(source)
+                self.assertEqual(data, expected)
+                self.assertEqual(dumps(data), source)
+
+    def test_name_starting_with_a_keyword(self):
+        self.assertEqual(loads("inß = 1\nfüor = 2\n"), {"inß": 1, "füor": 2})
+
+    def test_other_non_ascii_characters_are_still_rejected(self):
+        for name in ("“x”", "€", "x–y", "x\u00a0y", "\u0301x", "٣x"):
+            with self.subTest(name=name), self.assertRaises(UnexpectedInput):
+                loads(f"{name} = 1\n")
 
 
 class TestNegatedKeywords(TestCase):
