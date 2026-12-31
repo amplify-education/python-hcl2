@@ -16,9 +16,10 @@ Every expectation below was checked against OpenTofu v1.12.5.
 
 from unittest import TestCase
 
-from hcl2.api import dumps, loads
+from hcl2.api import dumps, loads, parses, reconstruct
 from hcl2.deserializer import DeserializerOptions
-from hcl2.rules.strings import _escape_for_quoted_source
+from hcl2.rules.directives import TemplateIfRule
+from hcl2.rules.strings import InterpolationRule, _escape_for_quoted_source
 from hcl2.template import INTERPOLATION, LITERAL, has_quoted_spelling, split_template
 from hcl2.utils import SerializationOptions, process_escape_sequences
 
@@ -513,3 +514,55 @@ class TestHasQuotedSpelling(TestCase):
         ):
             with self.subTest(body=body):
                 self.assertFalse(self._check(body))
+
+
+class TestEscapedMarkersOnlyConsumeTheirSigil(TestCase):
+    """`$${` and `%%{` are 3-character escapes, not brace-delimited tokens.
+
+    The HCL2 spec escapes `${` as `$${` and `%{` as `%%{` with no closing `}`.
+    Matching `[^}]*}` let an escaped opener cross quotes, newlines, and live
+    interpolations or directives up to the next `}` anywhere later in the file.
+    The expectations in this class follow the spec, not a run of OpenTofu.
+    """
+
+    def test_unclosed_escaped_markers_parse(self):
+        for source, expected_value in (
+            ('x = "$${hello"\n', "${hello"),
+            ('x = "%%{hello"\n', "%{hello"),
+            ('x = "$${"\n', "${"),
+            ('x = "%%{"\n', "%{"),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(loads(source, serialization_options=QUOTED_VALUE)["x"], expected_value)
+                self.assertEqual(dumps(loads(source)), source)
+                self.assertEqual(reconstruct(parses(source)), source)
+
+    def test_escaped_marker_does_not_cross_string_boundaries(self):
+        self.assertEqual(loads('a = "$${"\nb = "}"\n'), {"a": '"$${"', "b": '"}"'})
+        self.assertEqual(loads('a = "%%{"\nb = "}"\n'), {"a": '"%%{"', "b": '"}"'})
+        self.assertEqual(loads('x = ["$${", "}"]\n'), {"x": ['"$${"', '"}"']})
+        self.assertEqual(
+            loads('resource "a" "b" {\n  x = "$${"\n}\n'),
+            {"resource": [{'"a"': {'"b"': {"x": '"$${"', "__is_block__": True}}}]},
+        )
+
+    def test_live_interpolation_after_escaped_marker_is_parsed(self):
+        for source in ('x = "$${${var.name}}"\n', 'x = "%%{${var.name}}"\n'):
+            with self.subTest(source=source):
+                tree = parses(source)
+                parts = tree.body.children[0].expression.expression.string_parts
+                self.assertTrue(any(isinstance(part.content, InterpolationRule) for part in parts))
+                self.assertEqual(dumps(loads(source)), source)
+                self.assertEqual(reconstruct(tree), source)
+
+    def test_live_directive_after_escaped_marker_is_parsed(self):
+        source = 'x = "$${foo %{ if var.a }bar%{ endif }}"\n'
+        tree = parses(source)
+        parts = tree.body.children[0].expression.expression.string_parts
+        self.assertTrue(any(isinstance(part.content, TemplateIfRule) for part in parts))
+        self.assertEqual(dumps(loads(source)), source)
+        self.assertEqual(reconstruct(tree), source)
+
+    def test_nested_escaped_markers_resolve_each_sigil(self):
+        self.assertEqual(loads('x = "$${$${a}}"\n', serialization_options=QUOTED_VALUE)["x"], "${${a}}")
+        self.assertEqual(loads('x = "%%{%%{a}}"\n', serialization_options=QUOTED_VALUE)["x"], "%{%{a}}")

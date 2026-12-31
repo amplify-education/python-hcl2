@@ -9,7 +9,14 @@ versions or restrict behaviour for security; see [Versioning](README.md#versioni
 
 ## \[Unreleased\]
 
-- Nothing yet.
+### Changed
+
+- The escapes `$${` and `%%{` in a quoted string end after the brace. They used to run on to the
+  next `}`, also past the end of the string: `a = "$${"` followed by `b = "}"` loaded as the single
+  attribute `a`, and `"$${hello"` did not parse. An interpolation or directive before that `}`, as in
+  `"$${${var.name}}"`, was taken as text; it is now parsed and reformatted like any other, and raises
+  if it has a comment before its `}`. With `strip_string_quotes`, `"$${$${a}}"` loads as `${${a}}`
+  instead of `${$${a}}`. In the rule tree, `"$${literal}"` has two string parts instead of one.
 
 ## \[8.4.0\] - 2026-12-29
 

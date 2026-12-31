@@ -141,7 +141,7 @@ def _heredoc_delimiter(content: str) -> str:
 
 
 # The grammar's ESCAPED_INTERPOLATION and ESCAPED_DIRECTIVE terminals.
-_ESCAPED_MARKER = re.compile(r"\$\$\{[^}]*\}|%%\{[^}]*\}")
+_ESCAPED_MARKER = re.compile(r"\$\$\{|%%\{")
 
 
 def _interpolation_spans(text: str, heredoc: bool = False) -> List[str]:
@@ -338,8 +338,8 @@ class BaseDeserializer(LarkElementTreeDeserializer):
             if kind == INTERPOLATION:
                 result.append(self._deserialize_string_part(chunk))
                 continue
-            # A literal stretch may hold the `$${...}`/`%%{...}` escapes, which
-            # the grammar tokenizes on their own.
+            # A literal stretch may hold the `$${`/`%%{` escapes, which the
+            # grammar tokenizes on their own.
             position = 0
             for match in _ESCAPED_MARKER.finditer(chunk):
                 if match.start() > position:
@@ -372,10 +372,10 @@ class BaseDeserializer(LarkElementTreeDeserializer):
         return expr  # type: ignore[return-value]
 
     def _deserialize_string_part(self, value: str) -> StringPartRule:
-        if value.startswith("$${") and value.endswith("}"):
+        if value == "$${":
             return StringPartRule([ESCAPED_INTERPOLATION(value)])
 
-        if value.startswith("%%{") and value.endswith("}"):
+        if value == "%%{":
             return StringPartRule([ESCAPED_DIRECTIVE(value)])
 
         if value.startswith("${") and value.endswith("}"):
