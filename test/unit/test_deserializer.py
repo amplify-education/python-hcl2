@@ -260,9 +260,13 @@ class TestDeserializeString(TestCase):
         result = d._deserialize_string('"$${literal}"')
         self.assertIsInstance(result, StringRule)
         parts = result.string_parts
-        self.assertEqual(len(parts), 1)
+        self.assertEqual(len(parts), 2)
         self.assertIsInstance(parts[0], StringPartRule)
         self.assertIsInstance(parts[0].content, ESCAPED_INTERPOLATION)
+        self.assertEqual(parts[0].content.value, "$${")
+        self.assertIsInstance(parts[1], StringPartRule)
+        self.assertIsInstance(parts[1].content, STRING_CHARS)
+        self.assertEqual(parts[1].content.value, "literal}")
 
     def test_mixed_literal_and_interpolation(self):
         d = _deser()

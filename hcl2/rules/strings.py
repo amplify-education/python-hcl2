@@ -264,9 +264,8 @@ class StringRule(LarkRule):
         if terminal == "STRING_CHARS":
             return process_escape_sequences(serialized)
         if terminal in ("ESCAPED_INTERPOLATION", "ESCAPED_DIRECTIVE"):
-            # The token runs from the doubled sigil to the next `}`, and all
-            # of it is literal text: OpenTofu evaluates `"$${a\tb}"` to
-            # `${a<TAB>b}`, so the escapes after the sigil resolve too.
+            # Drop the doubled sigil (`$${` -> `${`, `%%{` -> `%{`), resolving
+            # any escapes if a token carrying trailing text was built directly.
             return process_escape_sequences(serialized[1:])
         # Anything else is a nested template rule -- a directive and everything
         # it encloses arrive as one part, so a marker written between `%{ if }`
